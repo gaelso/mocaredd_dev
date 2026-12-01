@@ -13,6 +13,16 @@
 #'   \item Cross-table matching and logical consistency
 #' }
 #'
+#' Period IDs (\code{period_no}, \code{trans_period}, \code{c_period}) can be text
+#' (e.g. \code{"T1"}) or whole numbers (e.g. years, for annual reporting). Numbers
+#' are converted to text, so period IDs are always text in the returned tables.
+#'
+#' The optional \code{landuse} tab lists the land uses in column \code{lu_name}, in
+#' the order used for the land use change matrices. When the tab is present, the
+#' checks also verify that it has the \code{lu_name} column, that land uses are unique
+#' and that every land use of \code{area} (\code{lu_initial}, \code{lu_final}) and
+#' \code{carbon} (\code{c_lu}) is in the list.
+#'
 #' Each check emits a \code{message()}, so results can be captured outside the function with
 #' \code{withCallingHandlers(message = ...)} and displayed in a console-style UI
 #' element. A \code{shinyWidgets} progress bar is advanced after each of the
@@ -62,7 +72,9 @@
 #'         and read \code{.checked_data$template_version} to know where to find the carbon
 #'         unit and carbon fraction.}
 #'   \item{\code{data}}{Named list with elements \code{setup}, \code{time}, \code{area},
-#'         \code{carbon} (the four loaded tables as tibbles).}
+#'         \code{carbon} (the four loaded tables as tibbles) and \code{landuse}
+#'         (\code{NULL} if the optional tab is absent, else a tibble with
+#'         \code{lu_name}, \code{lu_id} and \code{lu_order}).}
 #' }
 #' The function throws an error (via \code{stop()}) only for unrecoverable failures
 #' (unreadable file, missing sheets). All check outcomes are reported via \code{message()}.
@@ -185,11 +197,13 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     setup  = "setup/user_inputs",
     time   = "time/time_periods",
     area   = "area/AD_lu_transitions",
-    carbon = "carbon/c_stocks"
+    carbon = "carbon/c_stocks",
+    landuse = "landuse (optional)"
   )
 
   ## Return "<table label> (<first problem>)" for each failed table. Problems
-  ## are passed as named arguments (setup = , time = , area = , carbon = ) so
+  ## are passed as named arguments (setup = , time = , area = , carbon = ,
+  ## landuse = ) so
   ## each one is matched to its table label by name, never by position.
   failed_tables <- function(...) {
     probs <- list(...)
@@ -324,6 +338,12 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     return(out_fail)
   }
 
+  ## + Optional land use list ------
+  ## Same tab name in v1 and v2. NULL when absent: no landuse check.
+  has_landuse <- "landuse" %in% sheets_found
+  landuse <- if (has_landuse) readxl::read_xlsx(.path, sheet = "landuse", na = "NA") else NULL
+  if (has_landuse) message("-- Optional tab 'landuse' found: land uses are checked against it.")
+
   minislow(.minislow)
 
   step <- step + 1L
@@ -354,7 +374,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     setup  = missing_col(setup,  cols_req[[1]]),
     time   = missing_col(time,   cols_req[[2]]),
     area   = missing_col(area,   cols_req[[3]]),
-    carbon = missing_col(carbon, cols_req[[4]])
+    carbon = missing_col(carbon, cols_req[[4]]),
+    landuse = if (has_landuse) missing_col(landuse, "lu_name")
   )
 
   check_cols_all <- length(prob_cols) == 0L
@@ -400,7 +421,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     setup  = size_problem(setup, 1L, 1L),  # exactly one settings row
     time   = first_non_null(size_problem(time, 2L), ptype_problem("REF"), ptype_problem("MON")),
     area   = size_problem(area, 2L),       # at least two land use transitions
-    carbon = size_problem(carbon, 2L)      # at least one initial + one final C stock
+    carbon = size_problem(carbon, 2L),     # at least one initial + one final C stock
+    landuse = if (has_landuse) size_problem(landuse, 2L)
   )
 
   check_size_all <- length(prob_size) == 0L
@@ -425,10 +447,12 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   show_progress("Checking column data types...", step * pb_factor)
 
   ## Expected types: num, chr, lgl, or num_lgl / chr_lgl (also accept an
-  ## empty column, which readxl reads as logical)
+  ## empty column, which readxl reads as logical), or chr_int (text or whole
+  ## numbers, e.g. years as period IDs for annual reporting)
   type_notes <- c(
     num     = "expected a number",
     chr     = "expected text",
+    chr_int = "expected text or a whole number (e.g. a year)",
     lgl     = "expected TRUE or FALSE",
     num_lgl = "expected a number or empty",
     chr_lgl = "expected text or empty"
@@ -439,6 +463,7 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
       type,
       num     = is.numeric(x),
       chr     = is.character(x),
+      chr_int = is.character(x) || (is.numeric(x) && all(is.na(x) | x == round(x))),
       lgl     = is.logical(x),
       num_lgl = is.numeric(x) || is.logical(x),
       chr_lgl = is.character(x) || is.logical(x)
@@ -452,6 +477,7 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     bad <- switch(
       sub("_lgl$", "", type),
       num = !is.na(x) & is.na(suppressWarnings(as.numeric(x))),
+      chr_int = !is.na(x) & x != round(x),
       lgl = !is.na(x) & !toupper(as.character(x)) %in% c("TRUE", "FALSE"),
       chr = rep(FALSE, length(x))
     )
@@ -479,10 +505,10 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     conf_level = "num", digits = "num", ran_seed = "num_lgl", trunc_pdf = "lgl"
   )
 
-  spec_time <- c(period_no = "chr", year_start = "num", year_end = "num", period_type = "chr")
+  spec_time <- c(period_no = "chr_int", year_start = "num", year_end = "num", period_type = "chr")
 
   spec_area <- c(
-    trans_no = "num", if (v1) c(trans_id = "chr"), trans_period = "chr",
+    trans_no = "num", if (v1) c(trans_id = "chr"), trans_period = "chr_int",
     if (v1) c(lu_initial_id = "chr", lu_final_id = "chr") else c(lu_initial = "chr", lu_final = "chr"),
     trans_area = "num", trans_se = "num", trans_pdf = "chr",
     trans_pdf_a = "num_lgl", trans_pdf_b = "num_lgl", trans_pdf_c = "num_lgl",
@@ -490,7 +516,7 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   )
 
   spec_carbon <- c(
-    c_no = "num", if (v1) c(c_id = "chr"), c_period = "chr", c_element = "chr",
+    c_no = "num", if (v1) c(c_id = "chr"), c_period = "chr_int", c_element = "chr",
     if (v1) c(c_lu_id = "chr") else c(c_unit = "chr", c_lu = "chr"),
     c_value = "num", c_se = "num", c_pdf = "chr",
     c_pdf_a = "num_lgl", c_pdf_b = "num_lgl", c_pdf_c = "num_lgl"
@@ -500,7 +526,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     setup  = type_problem(setup,  spec_setup),
     time   = type_problem(time,   spec_time),
     area   = type_problem(area,   spec_area),
-    carbon = type_problem(carbon, spec_carbon)
+    carbon = type_problem(carbon, spec_carbon),
+    landuse = if (has_landuse) type_problem(landuse, c(lu_name = "chr"))
   )
 
   check_dt_all <- length(prob_dt) == 0L
@@ -513,6 +540,16 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   )
 
   if (!check_dt_all) return(out_fail)
+
+  ## + Period IDs as text ------
+  ## Periods can be entered as whole numbers (e.g. years for annual reporting).
+  ## Convert them to text so that they are used as IDs, never as positions.
+  ## as.integer() avoids scientific notation (e.g. 1e+05).
+  period_to_chr <- function(x) if (is.numeric(x)) as.character(as.integer(x)) else x
+
+  time   <- dplyr::mutate(time,   period_no    = period_to_chr(.data$period_no))
+  area   <- dplyr::mutate(area,   trans_period = period_to_chr(.data$trans_period))
+  carbon <- dplyr::mutate(carbon, c_period     = period_to_chr(.data$c_period))
 
   minislow(.minislow)
 
@@ -623,6 +660,15 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   }
 
 
+  ## Land use list: v2 IDs from labels as in 'area' and 'carbon', v1 IDs as is
+  if (has_landuse) {
+    landuse <- landuse |>
+      dplyr::mutate(
+        lu_id    = if (v1) .data$lu_name else label2id(.data$lu_name),
+        lu_order = dplyr::row_number()
+      )
+  }
+
   ## Get dg_ext to IDs
   setup$dg_ext <- label2id(setup$dg_ext) |> stringr::str_remove_all("\"")
 
@@ -650,7 +696,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   prob_ids <- failed_tables(
     time   = id_problem(time,   time$period_no, "period_no"),
     area   = id_problem(area,   area$trans_id,  id_parts_area),
-    carbon = id_problem(carbon, carbon$c_id,    id_parts_carbon)
+    carbon = id_problem(carbon, carbon$c_id,    id_parts_carbon),
+    landuse = if (has_landuse) id_problem(landuse, landuse$lu_id, "lu_name")
   )
 
   check_ids_all <- length(prob_ids) == 0L
@@ -696,6 +743,15 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   lu_in_area <- sort(unique(c(area$lu_initial_id, area$lu_final_id)))
   lu_in_carbon <- sort(unique(carbon$c_lu_id))
   check_match_lu_id <- all(lu_in_area %in% lu_in_carbon)
+
+  ## + Match land uses with the optional landuse tab ------
+  ## 'ALL' in carbon is the global carbon fraction row, not a land use
+  c_lu_used <- !is.na(carbon$c_lu_id) & !stringr::str_to_upper(carbon$c_lu_id) %in% "ALL"
+  check_match_landuse <- if (has_landuse) {
+    all(lu_in_area %in% landuse$lu_id) && all(carbon$c_lu_id[c_lu_used] %in% landuse$lu_id)
+  } else {
+    TRUE
+  }
 
   ## + Carbon fraction x dry matter ------
   ## Carbon fraction must be provided when unit is dry matter
@@ -797,6 +853,19 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     stats::setNames(list(!area$lu_initial_id %in% lu_in_carbon, !area$lu_final_id %in% lu_in_carbon), lu_cols)
   ))
 
+  loc_landuse <- if (!check_match_landuse) first_non_null(
+    in_table("area", first_cell(
+      area,
+      stats::setNames(list(!area$lu_initial_id %in% landuse$lu_id, !area$lu_final_id %in% landuse$lu_id), lu_cols),
+      .notes = stats::setNames(rep("not in landuse/lu_name", 2), lu_cols)
+    )),
+    in_table("carbon", first_cell(
+      carbon,
+      stats::setNames(list(c_lu_used & !carbon$c_lu_id %in% landuse$lu_id), c_lu_col),
+      .notes = stats::setNames("not in landuse/lu_name", c_lu_col)
+    ))
+  )
+
   loc_dm <- if (!check_match_dm) {
     if (v1) {
       in_table("setup", first_cell(setup, list(
@@ -840,11 +909,12 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   with_loc <- function(.label, .loc) if (is.null(.loc)) .label else paste0(.label, " (", .loc, ")")
 
   match_flags  <- c(check_match_period_area, check_match_period_carbon, check_match_lu_id,
-                    check_match_dm, check_match_rsagb, check_match_dg)
+                    check_match_landuse, check_match_dm, check_match_rsagb, check_match_dg)
   match_labels <- c(
     with_loc("trans_period does not match period_no", loc_period_area),
     with_loc("c_period does not match period_no", loc_period_carbon),
     with_loc("land use IDs present in AD/area but missing from c_stocks/carbon", loc_lu_id),
+    with_loc("land uses of area or carbon missing from the optional landuse tab", loc_landuse),
     with_loc("c_unit is 'DM' but CF is missing in usr(v1)/carbon(v2)", loc_dm),
     with_loc("RS defined for land uses with no AGB values or mismatch C unit", loc_rsagb),
     with_loc(
@@ -909,7 +979,10 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   list(
     all_ok           = all_ok,
     template_version = check_version,
-    data             = list(setup = setup, time = time, area = area, carbon = carbon)
+    data             = list(
+      setup = setup, time = time, area = area, carbon = carbon,
+      landuse = if (has_landuse) dplyr::select(landuse, "lu_name", "lu_id", "lu_order")
+      )
   )
 
 }

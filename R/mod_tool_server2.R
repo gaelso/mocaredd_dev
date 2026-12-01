@@ -40,38 +40,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
     ## 1. SIDEBAR - LOAD & CHECK ###############################################
     ##
 
-    ## 1.1 Download templates ==================================================
-    output$dl_template_v2_simple <- downloadHandler(
-      filename = function() { "mocaredd-templatev2-simple.xlsx" },
-      content  = function(file) {
-        file.copy(
-          system.file("extdata/mocaredd-templatev2-simple.xlsx", package = "mocaredd"),
-          file
-        )
-      }
-    )
-
-    output$dl_template_v2_inter <- downloadHandler(
-      filename = function() { "mocaredd-templatev2-4pools.xlsx" },
-      content  = function(file) {
-        file.copy(
-          system.file("extdata/mocaredd-templatev2-4pools.xlsx", package = "mocaredd"),
-          file
-        )
-      }
-    )
-
-    output$dl_template_v1_simple <- downloadHandler(
-      filename = function() { "mocaredd-templatev1-simple.xlsx" },
-      content  = function(file) {
-        file.copy(
-          system.file("extdata/example2-with-sims.xlsx", package = "mocaredd"),
-          file
-        )
-      }
-    )
-
-    ## 1.2 Upload file =========================================================
+    ## 1.1 Upload file =========================================================
     observeEvent(input$load_xlsx, {
 
       rv$inputs$xlsx_path    <- input$load_xlsx$datapath
@@ -86,6 +55,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       shinyjs::toggle("msg_data_tabs_ok",    condition =  rv$inputs$xlsx_tabs_ok)
       shinyjs::toggle("msg_data_tabs_wrong", condition = !rv$inputs$xlsx_tabs_ok)
       shinyjs::toggleState("btn_run_checks", condition =  rv$inputs$xlsx_tabs_ok)
+      shinyjs::enable("btn_reset")
 
       ## New data: reset checks, simulations and sensitivity, and their panels
       rv$checks$all_ok  <- NULL
@@ -116,13 +86,13 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
 
     })
 
-    ## 1.3 Run checks ==========================================================
+    ## 1.2 Run checks ==========================================================
     observeEvent(input$btn_run_checks, {
 
       ## Navigate to check tab
       session$sendCustomMessage("activate-tab", list(id = ns("tool_tabs"), value = "check_tab"))
 
-      ## 1.3.1 Reset UI ------
+      ## 1.2.1 Reset UI ------
       ## Reset UI: show progress div, hide everything else in check panel
       shinyjs::hide("check_init_msg")
       shinyjs::show("check_progress")
@@ -140,12 +110,12 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       )
 
       ## Reset the check results only: simulations and sensitivity are reset on
-      ## new data (1.2), not when checks are run again on the same file
+      ## new data (1.1), not when checks are run again on the same file
       rv$checks$all_ok  <- NULL
       rv$checks$ari_res <- NULL
       set_step("check", "running")
 
-      ## 1.3.2 Check and read tables ------
+      ## 1.2.2 Check and read tables ------
       ## Run fct_checkinput(): each message() call is appended to the console
       ## div as it fires; errors are appended with an ERROR prefix.
       check_result <- withCallingHandlers(
@@ -177,7 +147,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
 
       set_step("check", if (rv$checks$all_ok) "done" else "error")
 
-      ## 1.3.3 Make calc chain and calc arithmetic mean ------
+      ## 1.2.3 Make calc chain and calc arithmetic mean ------
       if (rv$checks$all_ok) {
 
         ## Enable show check only if all checks passed
@@ -191,7 +161,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         rv$inputs$setup$ci_alpha       <- 1 - rv$inputs$setup$conf_level
         rv$inputs$setup$conf_level_txt <- paste0(rv$inputs$setup$conf_level * 100, "%")
 
-        ## 1.3.3.1 Build calculation chain -----
+        ## 1.2.3.1 Build calculation chain -----
         ## Compute arithmetic mean emission reductions
         rv$checks$ari_res <- fct_arithmetic_mean2(.checked_data = rv$checked)
 
@@ -222,7 +192,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
     }) ## END observeEvent btn_run_checks
 
 
-    ## 1.4 Show check results ==================================================
+    ## 1.3 Show check results ==================================================
     ## Hide progress div; reveal value boxes + arithmetic mean only when all_ok.
     observeEvent(input$btn_show_checks, {
       shinyjs::hide("check_progress")
@@ -230,6 +200,74 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       if (isTRUE(rv$checks$all_ok)) {
         shinyjs::show("check_panel")
       }
+    })
+
+    ## 1.4 Reset the app =======================================================
+    ## Button enabled on upload (1.1). Asks for confirmation, then brings the
+    ## tool back to its launch state.
+
+    ## 1.4.1 Confirmation popup ------
+    observeEvent(input$btn_reset, {
+      showModal(modalDialog(
+        title     = i18n$t(.tr$reset_title),
+        p(i18n$t(.tr$reset_body)),
+        easyClose = TRUE,
+        footer    = tagList(
+          modalButton(i18n$t(.tr$reset_cancel)),
+          actionButton(inputId = ns("btn_reset_confirm"), label = i18n$t(.tr$reset_confirm), class = "btn-warning")
+        )
+      ))
+    })
+
+    ## 1.4.2 Reset on confirmation ------
+    observeEvent(input$btn_reset_confirm, {
+
+      removeModal()
+
+      ## + Server state: empty every rv item, except the light/dark mode ----
+      ## Nested reactiveValues (checks, inputs...) are emptied key by key, other
+      ## items (mcs, sens...) are removed, as before any upload.
+      purrr::walk(setdiff(names(rv), "ui"), function(nm) {
+        item <- rv[[nm]]
+        if (is.reactivevalues(item)) {
+          purrr::walk(names(item), function(key) item[[key]] <- NULL)
+        } else {
+          rv[[nm]] <- NULL
+        }
+      })
+
+      ## + Inputs: file name in the browse box, matrix and sensitivity options ----
+      ## shinyjs::reset() clears the browse box; input$load_xlsx keeps the old
+      ## value on the server, but a new upload still triggers 1.1.
+      purrr::walk(c("load_xlsx", "check_lum_full", "sens_top_n"), shinyjs::reset)
+      updateSelectInput(session, "sens_select_output", choices = character(0))
+
+      ## + Sidebar: messages and buttons ----
+      shinyjs::show("msg_no_data")
+      purrr::walk(c("msg_data_tabs_ok", "msg_data_tabs_wrong"), shinyjs::hide)
+      purrr::walk(c("btn_run_checks", "btn_reset"), shinyjs::disable)
+
+      shinyjs::show("msg_no_check")
+      shinyjs::hide("msg_checks_ok")
+      shinyjs::hide("msg_checks_wrong")
+      shinyjs::disable("btn_run_mcs")
+      shinyjs::show("msg_sens_no_check")
+      shinyjs::hide("msg_sens_ready")
+      shinyjs::disable("btn_run_sens")
+
+      ## + Panels: back to their start messages, console emptied ----
+      purrr::walk(c("check_init_msg", "res_init", "sens_init"), shinyjs::show)
+      purrr::walk(
+        c("check_progress", "check_panel", "res_progress", "res_show", "res_cards", "sens_cards"),
+        shinyjs::hide
+      )
+      shinyjs::html("check_console", "")
+      shinyjs::disable("btn_show_checks")
+
+      ## + Step bar and first tab ----
+      purrr::walk(c("data", "check", "mcs", "sens"), set_step, state = "todo")
+      session$sendCustomMessage("activate-tab", list(id = ns("tool_tabs"), value = "check_tab"))
+
     })
 
 
@@ -363,39 +401,95 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         dplyr::pull("period_type")
     })
 
-    output$check_lumatrix <- gt::render_gt({
-      req(rv$checks$all_ok, rv$inputs$area, input$check_select_period)
+    ## + Land uses and their order ----
+    ## Order of the optional 'landuse' tab, else alphabetical. Labels: lu_name of
+    ## the landuse tab, else the labels of 'area' (IDs if there are no labels).
+    lum_lu <- reactive({
+      req(rv$checks$all_ok, rv$inputs$area)
+      area <- rv$inputs$area
 
-      year_start <- rv$inputs$time |>
-        dplyr::filter(.data$period_no == input$check_select_period) |>
-        dplyr::pull(.data$year_start)
+      if (!is.null(rv$inputs$landuse)) {
+        rv$inputs$landuse |>
+          dplyr::transmute(lu_id = .data$lu_id, lu_label = .data$lu_name)
+      } else {
+        lab_i <- if ("lu_initial" %in% names(area)) area$lu_initial else area$lu_initial_id
+        lab_f <- if ("lu_final"   %in% names(area)) area$lu_final   else area$lu_final_id
+        dplyr::tibble(
+          lu_id    = c(area$lu_initial_id, area$lu_final_id),
+          lu_label = c(lab_i, lab_f)
+        ) |>
+          dplyr::filter(!duplicated(.data$lu_id)) |>
+          ## v1 labels can be shared by several land use IDs: show IDs then
+          dplyr::mutate(lu_label = if (anyDuplicated(.data$lu_label) > 0) .data$lu_id else .data$lu_label) |>
+          dplyr::arrange(.data$lu_label)
+      }
+    })
 
-      year_end <- rv$inputs$time |>
-        dplyr::filter(.data$period_no == input$check_select_period) |>
-        dplyr::pull(.data$year_end)
+    ## + Area (ha) and emission (tCO2e/yr) matrices ----
+    ## Same matrix for both values. Full matrix: all land uses, empty cells where
+    ## there is no change; else only the land uses of the period, 0 when no change.
+    lum_spec <- list(
+      list(output = "check_lumatrix",     value = "trans_area", stub = .tr$check_lum_area),
+      list(output = "check_lumatrix_emi", value = "E_year",     stub = .tr$check_tbl_spanner)
+    )
 
-      rv$inputs$area |>
-        dplyr::filter(.data$trans_period == input$check_select_period) |>
-        dplyr::mutate(trans_area = round(.data$trans_area, 0)) |>
-        dplyr::arrange(.data$lu_final) |>
-        tidyr::pivot_wider(
-          id_cols      = "lu_initial",
-          names_from   = "lu_final",
-          values_from  = "trans_area",
-          values_fill  = 0
-        ) |>
-        dplyr::arrange(.data$lu_initial) |>
-        gt::gt(rowname_col = "lu_initial") |>
-        gt::tab_stubhead(label = i18n$t(.tr$check_lum_area)) |>
-        gt::tab_row_group(
-          label = gt::md(paste0("**", i18n$t(.tr$check_lum_initial), " ", year_start, "**")),
-          rows  = gt::everything()
-        ) |>
-        gt::tab_spanner(
-          label   = gt::md(paste0("**", i18n$t(.tr$check_lum_final), " ", year_end, "**")),
-          columns = gt::everything()
-        ) |>
-        gt::fmt_number(columns = gt::everything(), decimals = 0, use_seps = TRUE)
+    purrr::walk(lum_spec, function(spec) {
+      output[[spec$output]] <- gt::render_gt({
+        req(rv$checks$all_ok, rv$checks$ari_res, input$check_select_period, lum_lu())
+
+        lu_tbl  <- lum_lu()
+        is_full <- isTRUE(input$check_lum_full)
+        sel_per <- rv$inputs$time |> dplyr::filter(.data$period_no == input$check_select_period)
+
+        lum <- rv$inputs$area |>
+          dplyr::filter(.data$trans_period == input$check_select_period) |>
+          dplyr::select("trans_id", "lu_initial_id", "lu_final_id", "trans_area") |>
+          dplyr::left_join(
+            dplyr::select(rv$checks$ari_res$emissions_trans, "trans_id", "E_year"),
+            by = "trans_id"
+          ) |>
+          dplyr::mutate(
+            value      = round(.data[[spec$value]], 0),
+            lu_initial = factor(lu_tbl$lu_label[match(.data$lu_initial_id, lu_tbl$lu_id)], levels = lu_tbl$lu_label),
+            lu_final   = factor(lu_tbl$lu_label[match(.data$lu_final_id,   lu_tbl$lu_id)], levels = lu_tbl$lu_label)
+          )
+
+        ## Full matrix: all land use pairs (factor levels), else only the land uses present
+        lum <- if (is_full) {
+          tidyr::expand_grid(
+            lu_initial = factor(lu_tbl$lu_label, levels = lu_tbl$lu_label),
+            lu_final   = factor(lu_tbl$lu_label, levels = lu_tbl$lu_label)
+          ) |>
+            dplyr::left_join(dplyr::select(lum, "lu_initial", "lu_final", "value"), by = c("lu_initial", "lu_final"))
+        } else {
+          droplevels(lum)
+        }
+
+        lum |>
+          tidyr::pivot_wider(
+            id_cols     = "lu_initial",
+            names_from  = "lu_final",
+            values_from = "value",
+            values_fill = if (is_full) NULL else 0,
+            names_sort  = TRUE
+          ) |>
+          dplyr::arrange(.data$lu_initial) |>
+          dplyr::mutate(lu_initial = as.character(.data$lu_initial)) |>
+          gt::gt(rowname_col = "lu_initial") |>
+          gt::tab_stubhead(label = i18n$t(spec$stub)) |>
+          gt::tab_row_group(
+            label = gt::md(paste0("**", i18n$t(.tr$check_lum_initial), " ", sel_per$year_start, "**")),
+            rows  = gt::everything()
+          ) |>
+          gt::tab_spanner(
+            label   = gt::md(paste0("**", i18n$t(.tr$check_lum_final), " ", sel_per$year_end, "**")),
+            columns = gt::everything()
+          ) |>
+          gt::fmt_number(columns = gt::everything(), decimals = 0, use_seps = TRUE) |>
+          gt::sub_missing(columns = gt::everything(), missing_text = "") |>
+          ## Small font: matrices can have many land uses
+          gt::tab_options(table.font.size = gt::px(10))
+      })
     })
 
 
@@ -597,24 +691,138 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
 
 
     ## 4.2 Downloads ===========================================================
-    output$dl_ari <- downloadHandler(
-      filename = function() { "mocaredd - arithmetic mean based emission reductions.csv" },
-      content  = function(file) { utils::write.csv(rv$checks$ari_res$ER, file) }
+    ## All downloads are in the dropdown after the step bar (UI).
+
+    ## + Lock items until their data is ready ----
+    observe({
+      a1_ready  <- isTRUE(rv$checks$all_ok) && !is.null(rv$checks$ari_res)
+      mcs_ready <- a1_ready && isTRUE(rv$mcs$all_done)
+      purrr::walk(
+        c("dl_xl_a1", "dl_gg"),
+        function(id) shinyjs::toggleClass(id, "dl-locked", condition = !a1_ready)
+      )
+      purrr::walk(
+        c("dl_xl_mcs", "dl_xl_sims", "dl_er_xl", "dl_er_png", "dl_csv_er", "dl_csv_trans"),
+        function(id) shinyjs::toggleClass(id, "dl-locked", condition = !mcs_ready)
+      )
+    })
+
+    ## + Excel workbooks with live formulas ----
+    ## openxlsx2 needs a .xlsx path: write to a temp file, then copy. Approach 1
+    ## only, with Calc MCS (simulation statistics as values) or with the Sims tab.
+    xl_spec <- list(
+      list(output = "dl_xl_a1",   file = "mocaredd - Approach 1 calculations.xlsx",           with_mcs = FALSE, sims = FALSE),
+      list(output = "dl_xl_mcs",  file = "mocaredd - Approach 1 and MCS results.xlsx",         with_mcs = TRUE,  sims = FALSE),
+      list(output = "dl_xl_sims", file = "mocaredd - Approach 1, MCS results and simulations.xlsx", with_mcs = TRUE, sims = TRUE)
     )
 
-    output$dl_res <- downloadHandler(
-      filename = function() { "mocaredd - simulation based emissions reductions.csv" },
-      content  = function(file) { utils::write.csv(rv$mcs$res_ER2, file) }
+    purrr::walk(xl_spec, function(spec) {
+      output[[spec$output]] <- downloadHandler(
+        filename = function() { spec$file },
+        content  = function(file) {
+          req(rv$checks$all_ok, rv$checked)
+          if (spec$with_mcs) req(rv$mcs$all_done)
+
+          notif <- showNotification(i18n$t(.tr$dl_wait), duration = NULL, type = "message")
+          on.exit(removeNotification(notif), add = TRUE)
+
+          tmp <- tempfile(fileext = ".xlsx")
+          on.exit(unlink(tmp), add = TRUE)
+          fct_make_XL(
+            .checked_data = rv$checked,
+            .mcs          = if (spec$with_mcs) rv$mcs,
+            .path_in      = rv$inputs$xlsx_path,
+            .path_out     = tmp,
+            .sims_sheet   = spec$sims,
+            .withMCS      = spec$with_mcs
+          )
+          file.copy(tmp, file, overwrite = TRUE)
+        }
+      )
+    })
+
+    ## + Approach 1 graph ----
+    output$dl_gg <- downloadHandler(
+      filename = function() { "mocaredd - Approach 1 - emissions and emission reductions.png" },
+      content  = function(file) {
+        req(rv$checks$ari_res)
+        ggplot2::ggsave(file, rv$checks$ari_res$gg_emissions, device = "png", width = 11, height = 7, dpi = 200, bg = "white")
+      }
     )
 
-    output$dl_sim_ER <- downloadHandler(
+    ## + Emission reductions table ----
+    ## Exported texts are in English (the translation is done in the browser)
+    output$dl_er_xl <- downloadHandler(
+      filename = function() { "mocaredd - emission reductions table.xlsx" },
+      content  = function(file) {
+        req(rv$mcs$res_ER3)
+
+        ## No-binding hack for R CMD check
+        period_type <- E <- E_ari <- E_U_ari <- E_U <- E_cilower <- E_ciupper <- NULL
+
+        tmp <- tempfile(fileext = ".xlsx")
+        on.exit(unlink(tmp), add = TRUE)
+        fct_forestplot_XL(
+          .data       = rv$mcs$res_ER3,
+          .id         = period_type,
+          .value_ari  = E_ari,
+          .uperc_ari  = E_U_ari,
+          .value      = E,
+          .uperc      = E_U,
+          .cilower    = E_cilower,
+          .ciupper    = E_ciupper,
+          .id_colname = .tr$res_fp_time,
+          .conflevel  = rv$inputs$setup$conf_level_txt,
+          .title      = .tr$res_card_er_fp,
+          .path_out   = tmp
+        )
+        file.copy(tmp, file, overwrite = TRUE)
+      }
+    )
+
+    output$dl_er_png <- downloadHandler(
+      filename = function() { "mocaredd - emission reductions table.png" },
+      content  = function(file) {
+        req(rv$mcs$res_ER3)
+
+        ## No-binding hack for R CMD check
+        period_type <- E <- E_ari <- E_U_ari <- E_U <- E_cilower <- E_ciupper <- NULL
+
+        gg <- fct_forestplot_gg(
+          .data       = rv$mcs$res_ER3,
+          .id         = period_type,
+          .value_ari  = E_ari,
+          .uperc_ari  = E_U_ari,
+          .value      = E,
+          .uperc      = E_U,
+          .cilower    = E_cilower,
+          .ciupper    = E_ciupper,
+          .id_colname = .tr$res_fp_time,
+          .conflevel  = rv$inputs$setup$conf_level_txt,
+          .title      = .tr$res_card_er_fp
+        )
+        ggplot2::ggsave(
+          file, gg, device = "png", width = 12, height = 1.2 + 0.4 * nrow(rv$mcs$res_ER3),
+          dpi = 200, bg = "white"
+        )
+      }
+    )
+
+    ## + Simulations as CSV ----
+    output$dl_csv_er <- downloadHandler(
       filename = function() { "mocaredd - simulations at ER level.csv" },
-      content  = function(file) { utils::write.csv(rv$mcs$sim_ER, file) }
+      content  = function(file) {
+        req(rv$mcs$sim_ER)
+        utils::write.csv(rv$mcs$sim_ER, file, row.names = FALSE)
+      }
     )
 
-    output$dl_sim_trans <- downloadHandler(
+    output$dl_csv_trans <- downloadHandler(
       filename = function() { "mocaredd - BIGFILE - simulations at land use transition level.csv" },
-      content  = function(file) { utils::write.csv(rv$mcs$sim_trans, file) }
+      content  = function(file) {
+        req(rv$mcs$sim_trans)
+        utils::write.csv(rv$mcs$sim_trans, file, row.names = FALSE)
+      }
     )
 
 

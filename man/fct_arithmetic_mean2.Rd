@@ -15,7 +15,9 @@ and \code{carbon} tables.}
 \value{
 A list with elements \code{ER} (reference / monitoring levels and emission
 reductions with mean, se, U\\% and confidence bounds), \code{emissions}
-(per time period, with uncertainty), \code{gg_emissions} (figure with
+(per time period, with uncertainty), \code{emissions_trans} (mean
+emissions per land use transition, \code{E} as the activity data and
+\code{E_year} per year), \code{gg_emissions} (figure with
 emissions as lines with confidence interval areas, and emission
 reductions as points with error bars) and
 \code{emissions_table} (a tidy tibble ready to

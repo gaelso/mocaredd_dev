@@ -36,7 +36,9 @@ Downstream calculation functions take this whole list as \code{.checked_data}
 and read \code{.checked_data$template_version} to know where to find the carbon
 unit and carbon fraction.}
 \item{\code{data}}{Named list with elements \code{setup}, \code{time}, \code{area},
-\code{carbon} (the four loaded tables as tibbles).}
+\code{carbon} (the four loaded tables as tibbles) and \code{landuse}
+(\code{NULL} if the optional tab is absent, else a tibble with
+\code{lu_name}, \code{lu_id} and \code{lu_order}).}
 }
 The function throws an error (via \code{stop()}) only for unrecoverable failures
 (unreadable file, missing sheets). All check outcomes are reported via \code{message()}.
@@ -53,6 +55,16 @@ conformity checks:
 \item Unique IDs
 \item Cross-table matching and logical consistency
 }
+
+Period IDs (\code{period_no}, \code{trans_period}, \code{c_period}) can be text
+(e.g. \code{"T1"}) or whole numbers (e.g. years, for annual reporting). Numbers
+are converted to text, so period IDs are always text in the returned tables.
+
+The optional \code{landuse} tab lists the land uses in column \code{lu_name}, in
+the order used for the land use change matrices. When the tab is present, the
+checks also verify that it has the \code{lu_name} column, that land uses are unique
+and that every land use of \code{area} (\code{lu_initial}, \code{lu_final}) and
+\code{carbon} (\code{c_lu}) is in the list.
 
 Each check emits a \code{message()}, so results can be captured outside the function with
 \code{withCallingHandlers(message = ...)} and displayed in a console-style UI

@@ -9,6 +9,7 @@ vignettes/*.pdf
 inst/extdata/example1_conf.xlsx
 inst/extdata/example2_conf.xlsx
 tests/workbooks
+data-raw/*.xlsx
 
 # History files
 .Rhistory

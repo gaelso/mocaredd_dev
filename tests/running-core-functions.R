@@ -53,6 +53,9 @@ fct_make_XL(
 # fct_make_XL(.checked_data = rv$checked, .mcs = rv$mcs, .path_in = path,
 #             .path_out = path_xl, .sims_sheet = FALSE)
 
+## Approach 1 only: no Calc MCS and no Sims tab
+# fct_make_XL(.checked_data = rv$checked, .path_in = path, .path_out = path_xl, .withMCS = FALSE)
+
 openxlsx2::wb_get_sheet_names(openxlsx2::wb_load(path_xl))
 
 ## Open in Excel / LibreOffice (formulas are calculated on opening).
@@ -432,6 +435,20 @@ observeEvent(input$btn_run_mcs, {
     .id_colname = "Time periods",
     .conflevel  = rv$inputs$setup$conf_level_txt
   )
+
+  ## Emission reductions table as an image and as Excel (download dropdown)
+  # gg_er <- fct_forestplot_gg(
+  #   .data = rv$mcs$res_ER3, .id = period_type, .value_ari = E_ari, .uperc_ari = E_U_ari,
+  #   .value = E, .uperc = E_U, .cilower = E_cilower, .ciupper = E_ciupper,
+  #   .id_colname = "Time periods", .conflevel = rv$inputs$setup$conf_level_txt
+  # )
+  # ggplot2::ggsave(file.path(tempdir(), "er_table.png"), gg_er, width = 12, height = 1.2 + 0.4 * nrow(rv$mcs$res_ER3))
+  # fct_forestplot_XL(
+  #   .data = rv$mcs$res_ER3, .id = period_type, .value_ari = E_ari, .uperc_ari = E_U_ari,
+  #   .value = E, .uperc = E_U, .cilower = E_cilower, .ciupper = E_ciupper,
+  #   .id_colname = "Time periods", .conflevel = rv$inputs$setup$conf_level_txt,
+  #   .path_out = file.path(tempdir(), "er_table.xlsx")
+  # )
 
   ## Finalise ---------------------------------------------------------------
   shinyWidgets::updateProgressBar(

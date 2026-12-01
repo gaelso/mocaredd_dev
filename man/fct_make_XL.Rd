@@ -9,7 +9,8 @@ fct_make_XL(
   .mcs = NULL,
   .path_in = NULL,
   .path_out,
-  .sims_sheet = TRUE
+  .sims_sheet = TRUE,
+  .withMCS = TRUE
 )
 }
 \arguments{
@@ -32,6 +33,10 @@ the four tables of \code{.checked_data} are written instead.}
 \strong{Sims} tab and their statistics are Excel formulas. If
 \code{FALSE}, the statistics are written as values and the
 \strong{Sims} tab is omitted (smaller file).}
+
+\item{.withMCS}{If \code{TRUE} (default), add the \strong{Calc MCS} tab (and
+\strong{Sims}, see \code{.sims_sheet}). If \code{FALSE}, the workbook
+has no simulation tab and \code{.mcs} and \code{.sims_sheet} are ignored.}
 }
 \value{
 The path of the XLSX file, invisibly.
@@ -58,6 +63,8 @@ description;
 \item \strong{Sims}: the Monte Carlo simulations used by \strong{Calc MCS}
 (one column per row of \strong{Calc MCS}), written as values.
 }
+With \code{.withMCS = FALSE}, \strong{Calc MCS} and \strong{Sims} are left out
+and the workbook only has the inputs and the Approach 1 calculations.
 
 The Approach 1 formulas follow \code{fct_arithmetic_mean3()}, so after
 recalculation the workbook gives the same carbon stocks, emission factors,

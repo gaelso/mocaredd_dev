@@ -844,3 +844,29 @@ body > .container-fluid {
   font-family: var(--bs-font-monospace);
   font-size: small;
 }
+
+/* Downloads dropdown at the end of the step bar. Items are locked until their
+   data is ready (the server removes .dl-locked) */
+.step-dl {
+  flex: none;
+  align-self: center;
+}
+.dropdown-item.dl-locked {
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+/* Land use change matrices (area and emissions): side by side when both fit,
+   stacked otherwise; a matrix wider than the card scrolls */
+.lum-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem 2rem;
+}
+.lum-item {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}

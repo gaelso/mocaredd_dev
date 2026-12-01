@@ -123,11 +123,12 @@ mod_about_UI <- function(id, i18n, .tr){
 
   ## + Demo dataset ============================================================
 
-  ## The data overview describes inst/extdata/mocaredd-templatev2-simple.xlsx: update it
-  ## if the demo dataset changes
-  demo_kb <- system.file("extdata/mocaredd-templatev2-simple.xlsx", package = "mocaredd") |>
-    file.size() |>
-    (\(x) round(x / 1024))()
+  ## The data overview describes inst/extdata/mocaredd-templatev2-simple.xlsx and
+  ## mocaredd-templatev2-4pools.xlsx: update it if the demo datasets change
+  demo_kb <- purrr::map_dbl(
+    c(simple = "mocaredd-templatev2-simple.xlsx", inter = "mocaredd-templatev2-4pools.xlsx"),
+    \(f) round(file.size(system.file("extdata", f, package = "mocaredd")) / 1024)
+  )
 
   demo_use <- card(
     card_body(
@@ -138,13 +139,26 @@ mod_about_UI <- function(id, i18n, .tr){
         tags$li(i18n$t(.tr$about_demo_s3))
       ),
       div(
+        class = "d-flex flex-column align-items-start gap-2",
         downloadButton(
           outputId = ns("dl_example"),
-          label = tagList(i18n$t(.tr$about_demo_btn), sprintf(" (XLSX, %s KB)", demo_kb)),
+          label = tagList(i18n$t(.tr$about_demo_btn_simple), sprintf(" (XLSX, %s KB)", demo_kb[["simple"]])),
+          class = "btn-primary"
+        ),
+        downloadButton(
+          outputId = ns("dl_example_inter"),
+          label = tagList(i18n$t(.tr$about_demo_btn_inter), sprintf(" (XLSX, %s KB)", demo_kb[["inter"]])),
           class = "btn-primary"
         )
       )
     )
+  )
+
+  ## Same facts for both datasets: simple, then intermediate below the line
+  demo_terms <- list(.tr$about_fact_template, .tr$about_fact_time, .tr$about_fact_ad, .tr$about_ex_carbon)
+  demo_facts <- list(
+    simple = list(.tr$about_fact_template_val, .tr$about_fact_time_val, .tr$about_fact_ad_val, .tr$about_ex_carbon_val),
+    inter  = list(.tr$about_fact_template_val2, .tr$about_fact_time_val2, .tr$about_fact_ad_val2, .tr$about_ex_carbon_val2)
   )
 
   demo_overview <- card(
@@ -152,20 +166,12 @@ mod_about_UI <- function(id, i18n, .tr){
       h4(i18n$t(.tr$about_overview_title)),
       tags$dl(
         class = "about-facts",
-        purrr::map2(
-          list(.tr$about_fact_template, .tr$about_fact_time, .tr$about_fact_ad),
-          list(.tr$about_fact_template_val, .tr$about_fact_time_val, .tr$about_fact_ad_val),
-          \(term, value) tagList(tags$dt(i18n$t(term)), tags$dd(i18n$t(value)))
-        )
+        purrr::map2(demo_terms, demo_facts$simple, \(term, value) tagList(tags$dt(i18n$t(term)), tags$dd(i18n$t(value))))
       ),
       hr(class = "my-1"),
       tags$dl(
         class = "about-facts",
-        purrr::map2(
-          list(.tr$about_ex_lu, .tr$about_ex_redd, .tr$about_ex_carbon, .tr$about_ex_sims),
-          list(.tr$about_ex_lu_val, .tr$about_ex_redd_val, .tr$about_ex_carbon_val, .tr$about_ex_sims_val),
-          \(term, value) tagList(tags$dt(i18n$t(term)), tags$dd(i18n$t(value)))
-        )
+        purrr::map2(demo_terms, demo_facts$inter, \(term, value) tagList(tags$dt(i18n$t(term)), tags$dd(i18n$t(value))))
       )
     )
   )

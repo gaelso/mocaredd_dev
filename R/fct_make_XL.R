@@ -22,6 +22,8 @@
 #'   \item \strong{Sims}: the Monte Carlo simulations used by \strong{Calc MCS}
 #'         (one column per row of \strong{Calc MCS}), written as values.
 #' }
+#' With \code{.withMCS = FALSE}, \strong{Calc MCS} and \strong{Sims} are left out
+#' and the workbook only has the inputs and the Approach 1 calculations.
 #'
 #' The Approach 1 formulas follow \code{fct_arithmetic_mean3()}, so after
 #' recalculation the workbook gives the same carbon stocks, emission factors,
@@ -53,6 +55,9 @@
 #'             \strong{Sims} tab and their statistics are Excel formulas. If
 #'             \code{FALSE}, the statistics are written as values and the
 #'             \strong{Sims} tab is omitted (smaller file).
+#' @param .withMCS If \code{TRUE} (default), add the \strong{Calc MCS} tab (and
+#'             \strong{Sims}, see \code{.sims_sheet}). If \code{FALSE}, the workbook
+#'             has no simulation tab and \code{.mcs} and \code{.sims_sheet} are ignored.
 #'
 #' @return The path of the XLSX file, invisibly.
 #'
@@ -75,12 +80,12 @@
 #' }
 #'
 #' @export
-fct_make_XL <- function(.checked_data, .mcs = NULL, .path_in = NULL, .path_out, .sims_sheet = TRUE){
+fct_make_XL <- function(.checked_data, .mcs = NULL, .path_in = NULL, .path_out, .sims_sheet = TRUE, .withMCS = TRUE){
 
   ## !!! FOR TESTING ONLY
   # .checked_data <- fct_checkinput(.path = path)
   # .mcs <- list(sim_trans = fct_combine_mcs_E(.checked_data))
-  # .path_in <- path ; .path_out <- "test.xlsx" ; .sims_sheet <- TRUE
+  # .path_in <- path ; .path_out <- "test.xlsx" ; .sims_sheet <- TRUE ; .withMCS <- TRUE
   ## !!!
 
   setup  <- .checked_data$data$setup
@@ -616,223 +621,228 @@ fct_make_XL <- function(.checked_data, .mcs = NULL, .path_in = NULL, .path_out, 
   ## 5. Calc MCS and Sims ######################################################
   ##
 
-  ## + 5.1. Simulations ####
-  has_sims <- !is.null(.mcs) && !is.null(.mcs$sim_trans) && is.data.frame(.mcs$sim_trans)
-  if (has_sims) {
-    sim_trans <- .mcs$sim_trans |> dplyr::arrange(.data$sim_no)
-    sim_REF <- if (!is.null(.mcs$sim_REF)) .mcs$sim_REF else fct_combine_mcs_P(sim_trans, .period_type = "REF")
-    sim_MON <- if (!is.null(.mcs$sim_MON)) .mcs$sim_MON else fct_combine_mcs_P(sim_trans, .period_type = "MON")
-    sim_ER  <- if (!is.null(.mcs$sim_ER))  .mcs$sim_ER  else fct_combine_mcs_ER(sim_REF, sim_MON, setup$ad_annual)
-    st_by   <- split(sim_trans, sim_trans$trans_id)
-  }
+  ## Without simulations (.withMCS = FALSE): no Calc MCS and no Sims tab
+  if (isTRUE(.withMCS)) {
 
-  ## Simulations of a column of sim_trans for a land use, initial (_i) or final (_f)
-  sims_lu <- function(lu, col) {
-    if (!has_sims) return(NULL)
-    tr_i <- area$trans_id[area$lu_initial_id == lu]
-    tr_f <- area$trans_id[area$lu_final_id   == lu]
-    out <- if (length(tr_i) > 0 && paste0(col, "_i") %in% names(sim_trans)) {
-      st_by[[tr_i[1]]][[paste0(col, "_i")]]
-    } else if (length(tr_f) > 0 && paste0(col, "_f") %in% names(sim_trans)) {
-      st_by[[tr_f[1]]][[paste0(col, "_f")]]
+    ## + 5.1. Simulations ####
+    has_sims <- !is.null(.mcs) && !is.null(.mcs$sim_trans) && is.data.frame(.mcs$sim_trans)
+    if (has_sims) {
+      sim_trans <- .mcs$sim_trans |> dplyr::arrange(.data$sim_no)
+      sim_REF <- if (!is.null(.mcs$sim_REF)) .mcs$sim_REF else fct_combine_mcs_P(sim_trans, .period_type = "REF")
+      sim_MON <- if (!is.null(.mcs$sim_MON)) .mcs$sim_MON else fct_combine_mcs_P(sim_trans, .period_type = "MON")
+      sim_ER  <- if (!is.null(.mcs$sim_ER))  .mcs$sim_ER  else fct_combine_mcs_ER(sim_REF, sim_MON, setup$ad_annual)
+      st_by   <- split(sim_trans, sim_trans$trans_id)
     }
-    out <- suppressWarnings(as.numeric(out))
-    if (length(out) == 0 || all(is.na(out))) NULL else out
-  }
-  sims_of <- function(df, filter_col, filter_val, col) {
-    if (!has_sims) return(NULL)
-    out <- df[df[[filter_col]] == filter_val, , drop = FALSE]
-    out <- out[order(out$sim_no), , drop = FALSE][[col]]
-    if (length(out) == 0) NULL else as.numeric(out)
-  }
 
-  ## + 5.2. Rows of Calc MCS, per block ####
-  ## Each row: id, description, value/SE references, U formula, simulations
-  ad_rows <- dplyr::tibble(
-    block       = "AD",
-    id          = area$trans_id,
-    description = paste0(area$redd_activity, ": ", area$lu_initial_id, " -> ", area$lu_final_id, " (ha)"),
-    value       = paste0("=", in_ref("area", "trans_area", seq_len(nrow(area)))),
-    se          = paste0("=", in_ref("area", "trans_se",   seq_len(nrow(area)))),
-    sims        = purrr::map(area$trans_id, function(x) if (has_sims) as.numeric(st_by[[x]]$AD) else NULL)
-  )
-
-  c_rows <- dplyr::tibble(
-    block       = "Carbon elements",
-    id          = carbon$c_id,
-    description = paste0(carbon$c_lu, ": ", carbon$c_element, dplyr::if_else(is.na(carbon$c_unit), "", paste0(" (", carbon$c_unit, ")"))),
-    value       = paste0("=", in_ref("carbon", "c_value", carbon$xl_i)),
-    se          = paste0("=", in_ref("carbon", "c_se",    carbon$xl_i)),
-    sims        = purrr::map2(carbon$c_lu_id, carbon$c_element, function(lu, el) {
-      if (el == "CF") {
-        if (!has_sims) return(NULL)
-        out <- suppressWarnings(as.numeric(st_by[[1]]$CF_i))
-        if (all(is.na(out))) NULL else out
-      } else {
-        sims_lu(lu, el)
-      }
-    })
-  )
-  if (!is_v2 && has_cf) {
-    c_rows <- dplyr::bind_rows(c_rows, dplyr::tibble(
-      block = "Carbon elements", id = "CF", description = "Carbon fraction (setup)",
-      value = paste0("=", cf_ref[["value"]]), se = paste0("=", cf_ref[["se"]]),
-      sims  = list(if (has_sims) suppressWarnings(as.numeric(st_by[[1]]$CF_i)) else NULL)
-    ))
-  }
-
-  ef_sheet <- xl_sheet(sh[["ef"]])
-  cs_rows_mcs <- dplyr::tibble(
-    block       = "EF",
-    id          = paste0("C*", lu_tbl$c_lu_id),
-    description = paste0("Carbon stock: ", lu_tbl$c_lu, " (tC/ha)"),
-    value       = paste0("=", ef_sheet, "!", cs_let[["C"]],    cs_row[lu_tbl$c_lu_id]),
-    se          = paste0("=", ef_sheet, "!", cs_let[["C_se"]], cs_row[lu_tbl$c_lu_id]),
-    sims        = purrr::map(lu_tbl$c_lu_id, sims_lu, col = "c_stock")
-  )
-  ef_rows_mcs <- dplyr::tibble(
-    block       = "EF",
-    id          = paste0("EF*", ef_pairs$ef_id),
-    description = paste0("Emission factor: ", ef_pairs$lu_initial_id, " -> ", ef_pairs$lu_final_id, " (tCO2e/ha)"),
-    value       = paste0("=", ef_sheet, "!", ef_let[["EF"]],    ef_row[ef_pairs$ef_id]),
-    se          = paste0("=", ef_sheet, "!", ef_let[["EF_se"]], ef_row[ef_pairs$ef_id]),
-    sims        = purrr::map2(ef_pairs$lu_initial_id, ef_pairs$lu_final_id, function(li, lf) {
+    ## Simulations of a column of sim_trans for a land use, initial (_i) or final (_f)
+    sims_lu <- function(lu, col) {
       if (!has_sims) return(NULL)
-      tr <- area$trans_id[area$lu_initial_id == li & area$lu_final_id == lf][1]
-      as.numeric(st_by[[tr]]$EF)
-    })
-  )
-
-  err_sheet <- xl_sheet(sh[["err"]])
-  lv_rows_mcs <- dplyr::bind_rows(
-    dplyr::tibble(
-      block       = "E_REF, E_MON and ER_MON",
-      id          = lv_df$result,
-      description = paste0(ifelse(lv_types %in% ref_types, "Reference level ", "Monitoring emissions "), lv_types, " (tCO2e/yr)"),
-      value       = paste0("=", err_sheet, "!D", lv_rows),
-      se          = paste0("=", err_sheet, "!E", lv_rows),
-      sims        = purrr::map(lv_types, function(pt) {
-        if (pt %in% ref_types) sims_of(sim_REF, "period_type", pt, "E") else sims_of(sim_MON, "period_type", pt, "E")
-      })
-    ),
-    dplyr::tibble(
-      block       = "E_REF, E_MON and ER_MON",
-      id          = er_df$result,
-      description = paste0("Emission reductions ", mon_types, " (tCO2e/yr)"),
-      value       = paste0("=", err_sheet, "!G", er_rows),
-      se          = paste0("=", err_sheet, "!H", er_rows),
-      sims        = purrr::map(mon_types, function(pt) sims_of(sim_ER, "period_type", pt, "ER_sim"))
-    )
-  )
-
-  mcs_blocks <- list(
-    list(title = "1. AD - Activity data (input)",                             rows = ad_rows,                                   fmt = "#,##0",     input = TRUE),
-    list(title = "2. Carbon elements (input)",                                rows = c_rows,                                    fmt = "#,##0.000", input = TRUE),
-    list(title = "3. EF - Carbon stocks and emission factors (Approach 1)",   rows = dplyr::bind_rows(cs_rows_mcs, ef_rows_mcs), fmt = "#,##0.000", input = FALSE),
-    list(title = "4. E_REF, E_MON and ER_MON (Approach 1)",                   rows = lv_rows_mcs,                               fmt = "#,##0",     input = FALSE)
-  )
-
-  ## + 5.3. Sims tab: one column per row of Calc MCS with simulations ####
-  all_sims  <- do.call(c, lapply(mcs_blocks, function(b) b$rows$sims))
-  all_ids   <- unlist(purrr::map(mcs_blocks, function(b) paste0(b$rows$block, ": ", b$rows$id)))
-  sim_col   <- rep(NA_character_, length(all_sims))
-  has_s     <- !vapply(all_sims, is.null, logical(1))
-  n_iter    <- if (has_sims) max(sim_trans$sim_no) else 0
-  write_sims <- has_sims && isTRUE(.sims_sheet) && any(has_s)
-  if (write_sims) {
-    sim_col[has_s] <- openxlsx2::int2col(seq_len(sum(has_s)))
-  }
-
-  ## + 5.4. Calc MCS tab ####
-  wb$add_worksheet(sh[["mcs"]])
-  xl_title(wb, sh[["mcs"]],
-    "Calc MCS - Inputs and Approach 1 results vs. Monte Carlo simulations (Approach 2)",
-    paste0("Value, SE and U%: inputs (blocks 1-2) or Approach 1 results (blocks 3-4). Sim columns: statistics of the simulations",
-           if (write_sims) paste0(" in the ", sh[["sims"]], " tab (values, not recalculated when inputs change).") else ", as values.")
-  )
-
-  mcs_set <- dplyr::tibble(
-    Parameter = c("Number of iterations", "Confidence level", "CI lower quantile", "CI upper quantile"),
-    Value     = c(if (has_sims) paste0("=", n_iter) else NA_character_, "=conf_level", "=(1-conf_level)/2", "=1-(1-conf_level)/2"),
-    Note      = c("Simulations per input.", "From the setup tab.", "Quantile of the simulations for the CI lower bound.", "Quantile of the simulations for the CI upper bound.")
-  )
-  b_mset <- xl_block(wb, sh[["mcs"]], "Settings", mcs_set, start_row = 5, num_fmt = c(Value = "0.000"))
-  q_lo <- paste0("$B$", b_mset$rows[3])
-  q_hi <- paste0("$B$", b_mset$rows[4])
-
-  mcs_cols <- c("block", "id", "description", "Value", "SE", "U%", "Sim median", "Sim CI lower", "Sim CI upper", "Sim U%", "Simulations")
-  next_row <- b_mset$next_row
-  k0 <- 0
-  mcs_ex <- NULL
-  for (b in mcs_blocks) {
-    rws  <- b$rows
-    n    <- nrow(rws)
-    r1   <- next_row + 2
-    rr   <- r1 + seq_len(n) - 1
-    kk   <- k0 + seq_len(n)
-    sc   <- sim_col[kk]
-    rng  <- ifelse(is.na(sc), NA_character_, paste0(xl_sheet(sh[["sims"]]), "!$", sc, "$2:$", sc, "$", n_iter + 1))
-    df <- dplyr::tibble(
-      block = rws$block, id = rws$id, description = rws$description,
-      Value = rws$value, SE = rws$se, `U%` = xl_u(paste0("D", rr), paste0("E", rr))
-    )
-    if (write_sims) {
-      df$`Sim median`   <- ifelse(is.na(rng), NA_character_, paste0("=MEDIAN(", rng, ")"))
-      df$`Sim CI lower` <- ifelse(is.na(rng), NA_character_, paste0("=PERCENTILE(", rng, ",", q_lo, ")"))
-      df$`Sim CI upper` <- ifelse(is.na(rng), NA_character_, paste0("=PERCENTILE(", rng, ",", q_hi, ")"))
-      df$`Sim U%`       <- ifelse(is.na(rng), NA_character_, paste0("=IF(G", rr, "=0,\"\",(I", rr, "-H", rr, ")/2/ABS(G", rr, "))"))
-      df$Simulations    <- ifelse(is.na(rng), NA_character_, paste0(sh[["sims"]], "!", sc, ":", sc))
-    } else if (has_sims) {
-      alpha <- 1 - setup$conf_level
-      st <- purrr::map(rws$sims, function(s) {
-        if (is.null(s)) return(c(NA_real_, NA_real_, NA_real_))
-        c(stats::median(s), stats::quantile(s, alpha / 2, names = FALSE), stats::quantile(s, 1 - alpha / 2, names = FALSE))
-      })
-      df$`Sim median`   <- purrr::map_dbl(st, 1)
-      df$`Sim CI lower` <- purrr::map_dbl(st, 2)
-      df$`Sim CI upper` <- purrr::map_dbl(st, 3)
-      df$`Sim U%`       <- ifelse(df$`Sim median` == 0, NA_real_, (df$`Sim CI upper` - df$`Sim CI lower`) / 2 / abs(df$`Sim median`))
-      df$Simulations    <- "values from R"
-    } else {
-      df$`Sim median` <- df$`Sim CI lower` <- df$`Sim CI upper` <- df$`Sim U%` <- NA_real_
-      df$Simulations  <- NA_character_
+      tr_i <- area$trans_id[area$lu_initial_id == lu]
+      tr_f <- area$trans_id[area$lu_final_id   == lu]
+      out <- if (length(tr_i) > 0 && paste0(col, "_i") %in% names(sim_trans)) {
+        st_by[[tr_i[1]]][[paste0(col, "_i")]]
+      } else if (length(tr_f) > 0 && paste0(col, "_f") %in% names(sim_trans)) {
+        st_by[[tr_f[1]]][[paste0(col, "_f")]]
+      }
+      out <- suppressWarnings(as.numeric(out))
+      if (length(out) == 0 || all(is.na(out))) NULL else out
     }
-    bb <- xl_block(
-      wb, sh[["mcs"]], b$title, df, start_row = next_row,
-      num_fmt = c(Value = b$fmt, SE = b$fmt, `U%` = "0.0%", `Sim median` = b$fmt, `Sim CI lower` = b$fmt,
-                  `Sim CI upper` = b$fmt, `Sim U%` = "0.0%"),
-      input_cols = if (b$input) c("Value", "SE") else NULL
+    sims_of <- function(df, filter_col, filter_val, col) {
+      if (!has_sims) return(NULL)
+      out <- df[df[[filter_col]] == filter_val, , drop = FALSE]
+      out <- out[order(out$sim_no), , drop = FALSE][[col]]
+      if (length(out) == 0) NULL else as.numeric(out)
+    }
+
+    ## + 5.2. Rows of Calc MCS, per block ####
+    ## Each row: id, description, value/SE references, U formula, simulations
+    ad_rows <- dplyr::tibble(
+      block       = "AD",
+      id          = area$trans_id,
+      description = paste0(area$redd_activity, ": ", area$lu_initial_id, " -> ", area$lu_final_id, " (ha)"),
+      value       = paste0("=", in_ref("area", "trans_area", seq_len(nrow(area)))),
+      se          = paste0("=", in_ref("area", "trans_se",   seq_len(nrow(area)))),
+      sims        = purrr::map(area$trans_id, function(x) if (has_sims) as.numeric(st_by[[x]]$AD) else NULL)
     )
-    if (k0 == 0 && write_sims && !is.na(rng[1])) mcs_ex <- list(row = rr[1], df = df)
-    next_row <- bb$next_row
-    k0 <- k0 + n
-  }
-  xl_finish_sheet(wb, sh[["mcs"]], n_cols = length(mcs_cols), first_width = 24)
-  wb$set_col_widths(sheet = sh[["mcs"]], cols = 2:3, widths = c(40, 50))
 
-  add_form("Monte Carlo", "X_sim ~ Normal(mean = value, sd = SE) or Beta(a, b), n_iter draws",
-           "Simulation of each input (AD and carbon elements) with its PDF; set to 0 below 0 if trunc_pdf is TRUE. Draws are rounded to 3 decimals.", sh[["mcs"]])
-  add_form("Monte Carlo", "Same calculation chain for each simulation",
-           "Carbon stocks, EF, emissions, levels and ER are calculated for each simulation (fct_combine_mcs_E/P/ER), then summarised.",
-           if (write_sims) sh[["sims"]] else sh[["mcs"]])
-  mex <- function(col, letter) {
-    if (is.null(mcs_ex)) return(NA_character_)
-    paste0(xl_sheet(sh[["mcs"]]), "!", letter, mcs_ex$row, ": ", mcs_ex$df[[col]][1])
-  }
-  add_form("Monte Carlo", "Sim median = MEDIAN(X_sim)", "Median of the simulations, the Approach 2 estimate.", sh[["mcs"]], mex("Sim median", "G"))
-  add_form("Monte Carlo", "Sim CI lower = PERCENTILE(X_sim, (1 - conf_level) / 2)", "Lower bound of the confidence interval of the simulations.", sh[["mcs"]], mex("Sim CI lower", "H"))
-  add_form("Monte Carlo", "Sim CI upper = PERCENTILE(X_sim, 1 - (1 - conf_level) / 2)", "Upper bound of the confidence interval of the simulations.", sh[["mcs"]], mex("Sim CI upper", "I"))
-  add_form("Monte Carlo", "Sim U% = (Sim CI upper - Sim CI lower) / 2 / |Sim median|", "Uncertainty from the simulations: half-width of the confidence interval relative to the median.", sh[["mcs"]], mex("Sim U%", "J"))
+    c_rows <- dplyr::tibble(
+      block       = "Carbon elements",
+      id          = carbon$c_id,
+      description = paste0(carbon$c_lu, ": ", carbon$c_element, dplyr::if_else(is.na(carbon$c_unit), "", paste0(" (", carbon$c_unit, ")"))),
+      value       = paste0("=", in_ref("carbon", "c_value", carbon$xl_i)),
+      se          = paste0("=", in_ref("carbon", "c_se",    carbon$xl_i)),
+      sims        = purrr::map2(carbon$c_lu_id, carbon$c_element, function(lu, el) {
+        if (el == "CF") {
+          if (!has_sims) return(NULL)
+          out <- suppressWarnings(as.numeric(st_by[[1]]$CF_i))
+          if (all(is.na(out))) NULL else out
+        } else {
+          sims_lu(lu, el)
+        }
+      })
+    )
+    if (!is_v2 && has_cf) {
+      c_rows <- dplyr::bind_rows(c_rows, dplyr::tibble(
+        block = "Carbon elements", id = "CF", description = "Carbon fraction (setup)",
+        value = paste0("=", cf_ref[["value"]]), se = paste0("=", cf_ref[["se"]]),
+        sims  = list(if (has_sims) suppressWarnings(as.numeric(st_by[[1]]$CF_i)) else NULL)
+      ))
+    }
 
-  ## + 5.5. Sims tab ####
-  if (write_sims) {
-    sims_df <- stats::setNames(as.data.frame(all_sims[has_s]), all_ids[has_s])
-    wb$add_worksheet(sh[["sims"]])
-    wb$add_data(sheet = sh[["sims"]], x = sims_df, na.strings = NULL)
-    wb$add_font(sheet = sh[["sims"]], dims = paste0("A1:", openxlsx2::int2col(ncol(sims_df)), "1"), bold = TRUE)
-    wb$set_col_widths(sheet = sh[["sims"]], cols = seq_len(ncol(sims_df)), widths = 18)
-    wb$freeze_pane(sheet = sh[["sims"]], first_row = TRUE)
-  }
+    ef_sheet <- xl_sheet(sh[["ef"]])
+    cs_rows_mcs <- dplyr::tibble(
+      block       = "EF",
+      id          = paste0("C*", lu_tbl$c_lu_id),
+      description = paste0("Carbon stock: ", lu_tbl$c_lu, " (tC/ha)"),
+      value       = paste0("=", ef_sheet, "!", cs_let[["C"]],    cs_row[lu_tbl$c_lu_id]),
+      se          = paste0("=", ef_sheet, "!", cs_let[["C_se"]], cs_row[lu_tbl$c_lu_id]),
+      sims        = purrr::map(lu_tbl$c_lu_id, sims_lu, col = "c_stock")
+    )
+    ef_rows_mcs <- dplyr::tibble(
+      block       = "EF",
+      id          = paste0("EF*", ef_pairs$ef_id),
+      description = paste0("Emission factor: ", ef_pairs$lu_initial_id, " -> ", ef_pairs$lu_final_id, " (tCO2e/ha)"),
+      value       = paste0("=", ef_sheet, "!", ef_let[["EF"]],    ef_row[ef_pairs$ef_id]),
+      se          = paste0("=", ef_sheet, "!", ef_let[["EF_se"]], ef_row[ef_pairs$ef_id]),
+      sims        = purrr::map2(ef_pairs$lu_initial_id, ef_pairs$lu_final_id, function(li, lf) {
+        if (!has_sims) return(NULL)
+        tr <- area$trans_id[area$lu_initial_id == li & area$lu_final_id == lf][1]
+        as.numeric(st_by[[tr]]$EF)
+      })
+    )
+
+    err_sheet <- xl_sheet(sh[["err"]])
+    lv_rows_mcs <- dplyr::bind_rows(
+      dplyr::tibble(
+        block       = "E_REF, E_MON and ER_MON",
+        id          = lv_df$result,
+        description = paste0(ifelse(lv_types %in% ref_types, "Reference level ", "Monitoring emissions "), lv_types, " (tCO2e/yr)"),
+        value       = paste0("=", err_sheet, "!D", lv_rows),
+        se          = paste0("=", err_sheet, "!E", lv_rows),
+        sims        = purrr::map(lv_types, function(pt) {
+          if (pt %in% ref_types) sims_of(sim_REF, "period_type", pt, "E") else sims_of(sim_MON, "period_type", pt, "E")
+        })
+      ),
+      dplyr::tibble(
+        block       = "E_REF, E_MON and ER_MON",
+        id          = er_df$result,
+        description = paste0("Emission reductions ", mon_types, " (tCO2e/yr)"),
+        value       = paste0("=", err_sheet, "!G", er_rows),
+        se          = paste0("=", err_sheet, "!H", er_rows),
+        sims        = purrr::map(mon_types, function(pt) sims_of(sim_ER, "period_type", pt, "ER_sim"))
+      )
+    )
+
+    mcs_blocks <- list(
+      list(title = "1. AD - Activity data (input)",                             rows = ad_rows,                                   fmt = "#,##0",     input = TRUE),
+      list(title = "2. Carbon elements (input)",                                rows = c_rows,                                    fmt = "#,##0.000", input = TRUE),
+      list(title = "3. EF - Carbon stocks and emission factors (Approach 1)",   rows = dplyr::bind_rows(cs_rows_mcs, ef_rows_mcs), fmt = "#,##0.000", input = FALSE),
+      list(title = "4. E_REF, E_MON and ER_MON (Approach 1)",                   rows = lv_rows_mcs,                               fmt = "#,##0",     input = FALSE)
+    )
+
+    ## + 5.3. Sims tab: one column per row of Calc MCS with simulations ####
+    all_sims  <- do.call(c, lapply(mcs_blocks, function(b) b$rows$sims))
+    all_ids   <- unlist(purrr::map(mcs_blocks, function(b) paste0(b$rows$block, ": ", b$rows$id)))
+    sim_col   <- rep(NA_character_, length(all_sims))
+    has_s     <- !vapply(all_sims, is.null, logical(1))
+    n_iter    <- if (has_sims) max(sim_trans$sim_no) else 0
+    write_sims <- has_sims && isTRUE(.sims_sheet) && any(has_s)
+    if (write_sims) {
+      sim_col[has_s] <- openxlsx2::int2col(seq_len(sum(has_s)))
+    }
+
+    ## + 5.4. Calc MCS tab ####
+    wb$add_worksheet(sh[["mcs"]])
+    xl_title(wb, sh[["mcs"]],
+      "Calc MCS - Inputs and Approach 1 results vs. Monte Carlo simulations (Approach 2)",
+      paste0("Value, SE and U%: inputs (blocks 1-2) or Approach 1 results (blocks 3-4). Sim columns: statistics of the simulations",
+             if (write_sims) paste0(" in the ", sh[["sims"]], " tab (values, not recalculated when inputs change).") else ", as values.")
+    )
+
+    mcs_set <- dplyr::tibble(
+      Parameter = c("Number of iterations", "Confidence level", "CI lower quantile", "CI upper quantile"),
+      Value     = c(if (has_sims) paste0("=", n_iter) else NA_character_, "=conf_level", "=(1-conf_level)/2", "=1-(1-conf_level)/2"),
+      Note      = c("Simulations per input.", "From the setup tab.", "Quantile of the simulations for the CI lower bound.", "Quantile of the simulations for the CI upper bound.")
+    )
+    b_mset <- xl_block(wb, sh[["mcs"]], "Settings", mcs_set, start_row = 5, num_fmt = c(Value = "0.000"))
+    q_lo <- paste0("$B$", b_mset$rows[3])
+    q_hi <- paste0("$B$", b_mset$rows[4])
+
+    mcs_cols <- c("block", "id", "description", "Value", "SE", "U%", "Sim median", "Sim CI lower", "Sim CI upper", "Sim U%", "Simulations")
+    next_row <- b_mset$next_row
+    k0 <- 0
+    mcs_ex <- NULL
+    for (b in mcs_blocks) {
+      rws  <- b$rows
+      n    <- nrow(rws)
+      r1   <- next_row + 2
+      rr   <- r1 + seq_len(n) - 1
+      kk   <- k0 + seq_len(n)
+      sc   <- sim_col[kk]
+      rng  <- ifelse(is.na(sc), NA_character_, paste0(xl_sheet(sh[["sims"]]), "!$", sc, "$2:$", sc, "$", n_iter + 1))
+      df <- dplyr::tibble(
+        block = rws$block, id = rws$id, description = rws$description,
+        Value = rws$value, SE = rws$se, `U%` = xl_u(paste0("D", rr), paste0("E", rr))
+      )
+      if (write_sims) {
+        df$`Sim median`   <- ifelse(is.na(rng), NA_character_, paste0("=MEDIAN(", rng, ")"))
+        df$`Sim CI lower` <- ifelse(is.na(rng), NA_character_, paste0("=PERCENTILE(", rng, ",", q_lo, ")"))
+        df$`Sim CI upper` <- ifelse(is.na(rng), NA_character_, paste0("=PERCENTILE(", rng, ",", q_hi, ")"))
+        df$`Sim U%`       <- ifelse(is.na(rng), NA_character_, paste0("=IF(G", rr, "=0,\"\",(I", rr, "-H", rr, ")/2/ABS(G", rr, "))"))
+        df$Simulations    <- ifelse(is.na(rng), NA_character_, paste0(sh[["sims"]], "!", sc, ":", sc))
+      } else if (has_sims) {
+        alpha <- 1 - setup$conf_level
+        st <- purrr::map(rws$sims, function(s) {
+          if (is.null(s)) return(c(NA_real_, NA_real_, NA_real_))
+          c(stats::median(s), stats::quantile(s, alpha / 2, names = FALSE), stats::quantile(s, 1 - alpha / 2, names = FALSE))
+        })
+        df$`Sim median`   <- purrr::map_dbl(st, 1)
+        df$`Sim CI lower` <- purrr::map_dbl(st, 2)
+        df$`Sim CI upper` <- purrr::map_dbl(st, 3)
+        df$`Sim U%`       <- ifelse(df$`Sim median` == 0, NA_real_, (df$`Sim CI upper` - df$`Sim CI lower`) / 2 / abs(df$`Sim median`))
+        df$Simulations    <- "values from R"
+      } else {
+        df$`Sim median` <- df$`Sim CI lower` <- df$`Sim CI upper` <- df$`Sim U%` <- NA_real_
+        df$Simulations  <- NA_character_
+      }
+      bb <- xl_block(
+        wb, sh[["mcs"]], b$title, df, start_row = next_row,
+        num_fmt = c(Value = b$fmt, SE = b$fmt, `U%` = "0.0%", `Sim median` = b$fmt, `Sim CI lower` = b$fmt,
+                    `Sim CI upper` = b$fmt, `Sim U%` = "0.0%"),
+        input_cols = if (b$input) c("Value", "SE") else NULL
+      )
+      if (k0 == 0 && write_sims && !is.na(rng[1])) mcs_ex <- list(row = rr[1], df = df)
+      next_row <- bb$next_row
+      k0 <- k0 + n
+    }
+    xl_finish_sheet(wb, sh[["mcs"]], n_cols = length(mcs_cols), first_width = 24)
+    wb$set_col_widths(sheet = sh[["mcs"]], cols = 2:3, widths = c(40, 50))
+
+    add_form("Monte Carlo", "X_sim ~ Normal(mean = value, sd = SE) or Beta(a, b), n_iter draws",
+             "Simulation of each input (AD and carbon elements) with its PDF; set to 0 below 0 if trunc_pdf is TRUE. Draws are rounded to 3 decimals.", sh[["mcs"]])
+    add_form("Monte Carlo", "Same calculation chain for each simulation",
+             "Carbon stocks, EF, emissions, levels and ER are calculated for each simulation (fct_combine_mcs_E/P/ER), then summarised.",
+             if (write_sims) sh[["sims"]] else sh[["mcs"]])
+    mex <- function(col, letter) {
+      if (is.null(mcs_ex)) return(NA_character_)
+      paste0(xl_sheet(sh[["mcs"]]), "!", letter, mcs_ex$row, ": ", mcs_ex$df[[col]][1])
+    }
+    add_form("Monte Carlo", "Sim median = MEDIAN(X_sim)", "Median of the simulations, the Approach 2 estimate.", sh[["mcs"]], mex("Sim median", "G"))
+    add_form("Monte Carlo", "Sim CI lower = PERCENTILE(X_sim, (1 - conf_level) / 2)", "Lower bound of the confidence interval of the simulations.", sh[["mcs"]], mex("Sim CI lower", "H"))
+    add_form("Monte Carlo", "Sim CI upper = PERCENTILE(X_sim, 1 - (1 - conf_level) / 2)", "Upper bound of the confidence interval of the simulations.", sh[["mcs"]], mex("Sim CI upper", "I"))
+    add_form("Monte Carlo", "Sim U% = (Sim CI upper - Sim CI lower) / 2 / |Sim median|", "Uncertainty from the simulations: half-width of the confidence interval relative to the median.", sh[["mcs"]], mex("Sim U%", "J"))
+
+    ## + 5.5. Sims tab ####
+    if (write_sims) {
+      sims_df <- stats::setNames(as.data.frame(all_sims[has_s]), all_ids[has_s])
+      wb$add_worksheet(sh[["sims"]])
+      wb$add_data(sheet = sh[["sims"]], x = sims_df, na.strings = NULL)
+      wb$add_font(sheet = sh[["sims"]], dims = paste0("A1:", openxlsx2::int2col(ncol(sims_df)), "1"), bold = TRUE)
+      wb$set_col_widths(sheet = sh[["sims"]], cols = seq_len(ncol(sims_df)), widths = 18)
+      wb$freeze_pane(sheet = sh[["sims"]], first_row = TRUE)
+    }
+
+  } ## END if .withMCS
 
 
   ##

@@ -25,28 +25,8 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     icon  = bsicons::bs_icon("1-circle"),
     value = ns("ac_load"),
 
-    div(
-      p(i18n$t(.tr$ac1_p1)),
-      downloadButton(
-        outputId = ns("dl_template_v2_simple"),
-        label    = i18n$t(.tr$ac1_dl_v2_simple),
-        class    = "btn-primary btn-sm form-group"
-      ),
-      downloadButton(
-        outputId = ns("dl_template_v2_inter"),
-        label    = i18n$t(.tr$ac1_dl_v2_inter),
-        class    = "btn-primary btn-sm form-group"
-      ),
-      div(
-        downloadButton(
-          outputId = ns("dl_template_v1_simple"),
-          label    = i18n$t(.tr$ac1_dl_v1),
-          class    = "btn-primary btn-sm form-group"
-        ),
-        style = "color: grey;"
-      ),
-      style = "margin-bottom: 0.5rem;"
-    ),
+    ## Templates and demo datasets are in the About section
+    p(i18n$t(.tr$ac1_p1)),
 
     div(
       p(i18n$t(.tr$ac1_p2)),
@@ -80,11 +60,21 @@ mod_tool_UI2 <- function(id, i18n, .tr){
       style = "font-style: italic;"
     )),
 
+    ## Reset is enabled on upload; it asks for confirmation (server, 1.3)
     div(
+      class = "d-flex flex-wrap gap-2",
+      style = "margin-top: 1rem;",
       shinyjs::disabled(
         actionButton(inputId = ns("btn_run_checks"), label = i18n$t(.tr$ac1_btn), class = "btn-primary")
       ),
-      style = "margin-top: 1rem;"
+      shinyjs::disabled(
+        actionButton(
+          inputId = ns("btn_reset"),
+          label   = i18n$t(.tr$ac1_btn_reset),
+          icon    = icon("rotate-left"),
+          class   = "btn-outline-warning"
+        )
+      )
     )
   )
 
@@ -176,12 +166,46 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     )
   }
 
+  ## + Downloads dropdown, after the steps ====================================
+  ## Items stay locked (class dl-locked, see style.css) until their data is
+  ## ready: Approach 1 files after the checks, simulation files after the MCS.
+  ## Not Bootstrap's 'disabled' class: Shiny removes it when the handler is bound.
+  dl_item <- function(id, label) {
+    tags$li(downloadLink(outputId = ns(id), label = label, class = "dropdown-item dl-locked"))
+  }
+
+  div_dl <- div(
+    class = "dropdown step-dl",
+    tags$button(
+      type  = "button",
+      class = "btn btn-primary dropdown-toggle",
+      `data-bs-toggle` = "dropdown",
+      `aria-expanded`  = "false",
+      bsicons::bs_icon("download"), i18n$t(.tr$dl_btn)
+    ),
+    tags$ul(
+      class = "dropdown-menu dropdown-menu-end",
+      tags$li(tags$h6(class = "dropdown-header", i18n$t(.tr$dl_hdr_a1))),
+      dl_item("dl_xl_a1",     i18n$t(.tr$dl_xl_a1)),
+      dl_item("dl_gg",        i18n$t(.tr$dl_gg)),
+      tags$li(tags$hr(class = "dropdown-divider")),
+      tags$li(tags$h6(class = "dropdown-header", i18n$t(.tr$dl_hdr_mcs))),
+      dl_item("dl_xl_mcs",    i18n$t(.tr$dl_xl_mcs)),
+      dl_item("dl_xl_sims",   i18n$t(.tr$dl_xl_sims)),
+      dl_item("dl_er_xl",     i18n$t(.tr$dl_er_xl)),
+      dl_item("dl_er_png",    i18n$t(.tr$dl_er_png)),
+      dl_item("dl_csv_er",    i18n$t(.tr$dl_csv_er)),
+      dl_item("dl_csv_trans", i18n$t(.tr$dl_csv_trans))
+    )
+  )
+
   div_steps <- div(
     class = "step-bar", `aria-live` = "polite",
     step_box("data",  1, i18n$t(.tr$step_data)),
     step_box("check", 2, i18n$t(.tr$step_check)),
     step_box("mcs",   3, i18n$t(.tr$step_mcs)),
-    step_box("sens",  4, i18n$t(.tr$tab_sens))
+    step_box("sens",  4, i18n$t(.tr$tab_sens)),
+    div_dl
   )
 
 
@@ -257,17 +281,23 @@ mod_tool_UI2 <- function(id, i18n, .tr){
   )
 
   ## Check cards
+  ## Table and graph capped at 800px: with many periods, the table scrolls
   card_result_table <- card(
+    full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$check_card_table)),
     gt::gt_output(ns("check_result_table"))
   )
 
   card_arithmetic_gg <- card(
+    full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$check_card_gg)),
     plotOutput(ns("check_arithmetic_gg"), height = "500px")
   )
 
   card_lumatrix <- card(
+    full_screen = TRUE,
     card_header(i18n$t(.tr$check_card_lumatrix)),
     layout_column_wrap(
       width = "200px", fixed_width = TRUE,
@@ -275,9 +305,18 @@ mod_tool_UI2 <- function(id, i18n, .tr){
       div(
         verbatimTextOutput(outputId = ns("check_show_period_type")),
         style = "margin-top: 29px;"
+      ),
+      div(
+        checkboxInput(inputId = ns("check_lum_full"), label = i18n$t(.tr$check_lum_full), value = FALSE),
+        style = "margin-top: 29px;"
       )
     ),
-    gt::gt_output(ns("check_lumatrix"))
+    ## Area and emission matrices side by side when they fit, else stacked (style.css)
+    div(
+      class = "lum-pair",
+      div(class = "lum-item", gt::gt_output(ns("check_lumatrix"))),
+      div(class = "lum-item", gt::gt_output(ns("check_lumatrix_emi")))
+    )
   )
 
   ## Check panel layout: 3 rows
@@ -326,41 +365,18 @@ mod_tool_UI2 <- function(id, i18n, .tr){
   ))
 
   ## ++ Res cards --------------------------------------------------------------
-  card_res_dl <- card(
-    card_header(i18n$t(.tr$res_card_dl)),
-    card_body(
-      fillable = FALSE,
-      downloadButton(
-        outputId = ns("dl_ari"),
-        label    = i18n$t(.tr$res_dl_ari),
-        class    = "btn-primary btn-sm form-group"
-      ),
-      downloadButton(
-        outputId = ns("dl_res"),
-        label    = i18n$t(.tr$res_dl_res),
-        class    = "btn-primary btn-sm form-group"
-      ),
-      downloadButton(
-        outputId = ns("dl_sim_ER"),
-        label    = i18n$t(.tr$res_dl_sim_er),
-        class    = "btn-primary btn-sm form-group"
-      ),
-      downloadButton(
-        outputId = ns("dl_sim_trans"),
-        label    = i18n$t(.tr$res_dl_sim_trans),
-        class    = "btn-primary btn-sm form-group"
-      )
-    )
-  )
-
+  ## Downloads are in the dropdown after the step bar. Cards are capped at
+  ## 800px: long tables scroll inside the card instead of stretching the row.
   card_res_fp <- card(
     full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$res_card_er_fp)),
     gt::gt_output(ns("res_ER_fp"))
   )
 
   card_res_gg <- card(
     full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$res_card_er_hist)),
     uiOutput(outputId = ns("res_select_ER_hist_UI")),
     plotOutput(ns("res_ER_hist"))
@@ -368,12 +384,14 @@ mod_tool_UI2 <- function(id, i18n, .tr){
 
   card_redd_fp <- card(
     full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$res_card_redd_fp)),
     gt::gt_output(ns("res_redd_fp"))
   )
 
   card_redd_hist <- card(
     full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$res_card_redd_hist)),
     uiOutput(outputId = ns("res_select_redd_hist_UI")),
     uiOutput(outputId = ns("res_select_period_hist_UI")),
@@ -382,7 +400,6 @@ mod_tool_UI2 <- function(id, i18n, .tr){
 
   div_res_cards <- shinyjs::hidden(div(
     id = ns("res_cards"),
-    card_res_dl,
     layout_columns(col_widths = c(8, 4), card_res_fp, card_res_gg),
     layout_columns(col_widths = c(8, 4), card_redd_fp, card_redd_hist)
   ))
@@ -440,8 +457,10 @@ mod_tool_UI2 <- function(id, i18n, .tr){
   )
 
   ## ++ Transition details (from the simulations) ------------------------------
+  ## Capped at 800px: one row per transition, the table scrolls inside the card
   card_sens_trans <- card(
     full_screen = TRUE,
+    max_height  = "800px",
     card_header(i18n$t(.tr$sens_card_trans)),
     div(
       id    = ns("sens_trans_init"),

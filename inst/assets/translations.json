@@ -97,24 +97,9 @@
       "sp": "Cargue sus datos"
     },
     {
-      "en": "{mocaredd} only accepts XLSX files that follow a specific template. Download the template here if you haven't converted your data yet.",
-      "fr": "{mocaredd} n'accepte que des fichiers XLSX qui suivent un modèle spécifique. Téléchargez le modèle ici si vous n'avez pas encore converti vos données.",
-      "sp": "{mocaredd} solo acepta archivos XLSX que siguen una plantilla específica. Descargue la plantilla aquí si aún no ha convertido sus datos."
-    },
-    {
-      "en": "v2 simple",
-      "fr": "v2 simple",
-      "sp": "v2 simple"
-    },
-    {
-      "en": "v2 intermediate",
-      "fr": "v2 intermédiaire",
-      "sp": "v2 intermedia"
-    },
-    {
-      "en": "(legacy) v1 simple",
-      "fr": "(ancien) v1 simple",
-      "sp": "(antigua) v1 simple"
+      "en": "{mocaredd} only accepts XLSX files that follow a specific template. Download the templates in the About section.",
+      "fr": "{mocaredd} n'accepte que des fichiers XLSX qui suivent un modèle spécifique. Téléchargez les modèles dans la section À propos.",
+      "sp": "{mocaredd} solo acepta archivos XLSX que siguen una plantilla específica. Descargue las plantillas en la sección Acerca de."
     },
     {
       "en": "Once your data has been converted to the app's template, upload it here:",
@@ -452,31 +437,6 @@
       "sp": "Mostrar los resultados de las simulaciones"
     },
     {
-      "en": "Download the simulations and aggregated results",
-      "fr": "Télécharger les simulations et les résultats agrégés",
-      "sp": "Descargar las simulaciones y los resultados agregados"
-    },
-    {
-      "en": "Download the arithmetic mean ERs",
-      "fr": "Télécharger les RE en moyennes arithmétiques",
-      "sp": "Descargar las RE en medias aritméticas"
-    },
-    {
-      "en": "Download the simulated ERs",
-      "fr": "Télécharger les RE simulées",
-      "sp": "Descargar las RE simuladas"
-    },
-    {
-      "en": "Download all the ER simulations",
-      "fr": "Télécharger toutes les simulations de RE",
-      "sp": "Descargar todas las simulaciones de RE"
-    },
-    {
-      "en": "Download all the land use transition simulations",
-      "fr": "Télécharger toutes les simulations par transition d'utilisation des terres",
-      "sp": "Descargar todas las simulaciones por transición de uso de la tierra"
-    },
-    {
       "en": "Land use transition",
       "fr": "Transition d'utilisation des terres",
       "sp": "Transición de uso de la tierra"
@@ -747,11 +707,6 @@
       "sp": "Ejecute las simulaciones y el análisis de sensibilidad en los pasos 2 y 3."
     },
     {
-      "en": "Download demo dataset",
-      "fr": "Télécharger les données de démonstration",
-      "sp": "Descargar los datos de demostración"
-    },
-    {
       "en": "Template",
       "fr": "Modèle",
       "sp": "Plantilla"
@@ -777,21 +732,6 @@
       "sp": "12 transiciones de uso de la tierra, 6 por periodo"
     },
     {
-      "en": "Land uses",
-      "fr": "Utilisations des terres",
-      "sp": "Usos de la tierra"
-    },
-    {
-      "en": "Evergreen and mountain forests, intact and degraded, cropland",
-      "fr": "Forêts sempervirentes et de montagne, intactes et dégradées, terres cultivées",
-      "sp": "Bosques siempreverdes y de montaña, intactos y degradados, tierras de cultivo"
-    },
-    {
-      "en": "Deforestation, forest degradation",
-      "fr": "Déforestation, dégradation des forêts",
-      "sp": "Deforestación, degradación forestal"
-    },
-    {
       "en": "Carbon stocks",
       "fr": "Stocks de carbone",
       "sp": "Reservas de carbono"
@@ -800,16 +740,6 @@
       "en": "Aboveground biomass and root-to-shoot ratio in dry matter, carbon fraction, degradation ratios",
       "fr": "Biomasse aérienne et rapport racines/tiges en matière sèche, fraction de carbone, taux de dégradation",
       "sp": "Biomasa aérea y relación raíz/tallo en materia seca, fracción de carbono, tasas de degradación"
-    },
-    {
-      "en": "Simulations",
-      "fr": "Simulations",
-      "sp": "Simulaciones"
-    },
-    {
-      "en": "10,000 iterations, 90% confidence level",
-      "fr": "10 000 itérations, niveau de confiance de 90 %",
-      "sp": "10 000 iteraciones, nivel de confianza del 90 %"
     },
     {
       "en": "Data overview",
@@ -975,6 +905,126 @@
       "en": "Developed with the support of",
       "fr": "Développé avec le soutien de",
       "sp": "Desarrollado con el apoyo de"
+    },
+    {
+      "en": "Downloads",
+      "fr": "Téléchargements",
+      "sp": "Descargas"
+    },
+    {
+      "en": "After checks (Approach 1)",
+      "fr": "Après les vérifications (Approche 1)",
+      "sp": "Después de las verificaciones (Enfoque 1)"
+    },
+    {
+      "en": "Excel workbook: Approach 1 calculations",
+      "fr": "Classeur Excel : calculs de l'Approche 1",
+      "sp": "Libro de Excel: cálculos del Enfoque 1"
+    },
+    {
+      "en": "Approach 1 graph (PNG)",
+      "fr": "Graphique Approche 1 (PNG)",
+      "sp": "Gráfico Enfoque 1 (PNG)"
+    },
+    {
+      "en": "After simulations (Approach 2)",
+      "fr": "Après les simulations (Approche 2)",
+      "sp": "Después de las simulaciones (Enfoque 2)"
+    },
+    {
+      "en": "Excel workbook: Approach 1 and simulation results",
+      "fr": "Classeur Excel : Approche 1 et résultats des simulations",
+      "sp": "Libro de Excel: Enfoque 1 y resultados de las simulaciones"
+    },
+    {
+      "en": "Excel workbook: Approach 1, simulation results and all simulations (large file)",
+      "fr": "Classeur Excel : Approche 1, résultats et toutes les simulations (fichier volumineux)",
+      "sp": "Libro de Excel: Enfoque 1, resultados y todas las simulaciones (archivo grande)"
+    },
+    {
+      "en": "Emission reductions table (Excel)",
+      "fr": "Tableau des réductions d'émissions (Excel)",
+      "sp": "Tabla de reducciones de emisiones (Excel)"
+    },
+    {
+      "en": "Emission reductions table (PNG)",
+      "fr": "Tableau des réductions d'émissions (PNG)",
+      "sp": "Tabla de reducciones de emisiones (PNG)"
+    },
+    {
+      "en": "Simulations of emission reductions (CSV)",
+      "fr": "Simulations des réductions d'émissions (CSV)",
+      "sp": "Simulaciones de reducciones de emisiones (CSV)"
+    },
+    {
+      "en": "Simulations of land use transitions (CSV, large file)",
+      "fr": "Simulations des transitions d'utilisation des terres (CSV, fichier volumineux)",
+      "sp": "Simulaciones de transiciones de uso de la tierra (CSV, archivo grande)"
+    },
+    {
+      "en": "Preparing the file, this can take a minute...",
+      "fr": "Préparation du fichier, cela peut prendre une minute...",
+      "sp": "Preparando el archivo, puede tardar un minuto..."
+    },
+    {
+      "en": "Show the full matrix",
+      "fr": "Afficher la matrice complète",
+      "sp": "Mostrar la matriz completa"
+    },
+    {
+      "en": "Download simple demo dataset",
+      "fr": "Télécharger le jeu de données de démonstration simple",
+      "sp": "Descargar el conjunto de datos de demostración simple"
+    },
+    {
+      "en": "Download intermediate demo dataset",
+      "fr": "Télécharger le jeu de données de démonstration intermédiaire",
+      "sp": "Descargar el conjunto de datos de demostración intermedio"
+    },
+    {
+      "en": "Version 2, intermediate",
+      "fr": "Version 2, intermédiaire",
+      "sp": "Versión 2, intermedia"
+    },
+    {
+      "en": "Reference 2005-2014, monitoring 2019, 2020 and 2021",
+      "fr": "Référence 2005-2014, suivi 2019, 2020 et 2021",
+      "sp": "Referencia 2005-2014, monitoreo 2019, 2020 y 2021"
+    },
+    {
+      "en": "48 land use transitions, 12 per period",
+      "fr": "48 transitions d'utilisation des terres, 12 par période",
+      "sp": "48 transiciones de uso de la tierra, 12 por período"
+    },
+    {
+      "en": "Aboveground and belowground biomass, deadwood and litter in carbon, total carbon of non-forest land uses, degradation ratios",
+      "fr": "Biomasse aérienne et souterraine, bois mort et litière en carbone, carbone total des terres non forestières, ratios de dégradation",
+      "sp": "Biomasa aérea y subterránea, madera muerta y hojarasca en carbono, carbono total de las tierras no forestales, ratios de degradación"
+    },
+    {
+      "en": "Reset",
+      "fr": "Réinitialiser",
+      "sp": "Restablecer"
+    },
+    {
+      "en": "Reset the app?",
+      "fr": "Réinitialiser l'application ?",
+      "sp": "¿Restablecer la aplicación?"
+    },
+    {
+      "en": "This removes the uploaded file and all results: checks, simulations and sensitivity analysis. It cannot be undone.",
+      "fr": "Cette action supprime le fichier chargé et tous les résultats : vérifications, simulations et analyse de sensibilité. Elle est irréversible.",
+      "sp": "Esta acción elimina el archivo cargado y todos los resultados: verificaciones, simulaciones y análisis de sensibilidad. No se puede deshacer."
+    },
+    {
+      "en": "Cancel",
+      "fr": "Annuler",
+      "sp": "Cancelar"
+    },
+    {
+      "en": "Yes, reset",
+      "fr": "Oui, réinitialiser",
+      "sp": "Sí, restablecer"
     }
   ]
 }

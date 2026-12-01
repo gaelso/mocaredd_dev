@@ -23,7 +23,9 @@
 #'
 #' @return A list with elements \code{ER} (reference / monitoring levels and emission
 #'         reductions with mean, se, U\% and confidence bounds), \code{emissions}
-#'         (per time period, with uncertainty), \code{gg_emissions} (figure with
+#'         (per time period, with uncertainty), \code{emissions_trans} (mean
+#'         emissions per land use transition, \code{E} as the activity data and
+#'         \code{E_year} per year), \code{gg_emissions} (figure with
 #'         emissions as lines with confidence interval areas, and emission
 #'         reductions as points with error bars) and
 #'         \code{emissions_table} (a tidy tibble ready to
@@ -158,10 +160,15 @@ fct_arithmetic_mean2 <- function(.checked_data){
   ## PA.<period>.<act>  annual emissions of a time period for one REDD+ activity
   ## PT.<ptype>         annual emissions of a reference / monitoring period type
   ## ER.<montype>       emission reductions = REF - MON
-  metrics <- function(pm) {
-    Et <- purrr::map_dbl(seq_along(a_id), function(i) {
+  ## Emissions of each transition (as AD: annual or total over the period)
+  trans_E <- function(pm) {
+    purrr::map_dbl(seq_along(a_id), function(i) {
       pm[[paste0("AD..", a_id[i])]] * (C_of(a_li[i], pm) - C_of(a_lf[i], pm)) * 44 / 12
     })
+  }
+
+  metrics <- function(pm) {
+    Et <- trans_E(pm)
     Ey <- if (is_annual) Et else Et / nb_years[a_period]
 
     out <- c()
@@ -209,6 +216,12 @@ fct_arithmetic_mean2 <- function(.checked_data){
     u <- if (is.na(m) || m == 0) NA_real_ else z_score * s / abs(m) * 100
     list(mean = m, se = s, U = u, lower = m - z_score * s, upper = m + z_score * s)
   }
+
+  ## Emissions per transition at the means, for the land use change matrix
+  Et0 <- trans_E(prim_mean)
+  emissions_trans <- area |>
+    dplyr::select("trans_id", "trans_period", "lu_initial_id", "lu_final_id", "redd_activity") |>
+    dplyr::mutate(E = Et0, E_year = if (is_annual) Et0 else Et0 / unname(nb_years[a_period]))
 
   ##
   ## 5. Reference / monitoring levels and emission reductions ##################
@@ -297,6 +310,12 @@ fct_arithmetic_mean2 <- function(.checked_data){
     "Not used" = "gray60"
   )
 
+  ## x axis: one break per year up to 15 years, then every 2, 3... years, so
+  ## long time series stay readable
+  yr_min  <- min(period_meta$year_start)
+  yr_max  <- max(period_meta$year_end)
+  yr_step <- ceiling((yr_max - yr_min + 1) / 15)
+
   out_gg <- ggplot2::ggplot() +
     ggplot2::geom_blank(data = zero, ggplot2::aes(x = min(out_mark$xmin), y = .data$y)) +
     ggplot2::geom_hline(data = zero[2, ], ggplot2::aes(yintercept = .data$y), colour = "gray50", linetype = "dashed") +
@@ -331,8 +350,8 @@ fct_arithmetic_mean2 <- function(.checked_data){
     ) +
     ggplot2::facet_grid(rows = ggplot2::vars(.data$panel), scales = "free_y", switch = "y") +
     ggplot2::scale_colour_manual(values = pal, na.value = "gray50", aesthetics = c("colour", "fill")) +
-    ggplot2::scale_x_continuous(breaks = min(period_meta$year_start):max(period_meta$year_end), minor_breaks = NULL) +
-    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.3))) +
+    ggplot2::scale_x_continuous(breaks = seq(yr_min, yr_max, by = yr_step), minor_breaks = NULL) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.45))) +
     ggplot2::theme_bw(base_size = 16) +
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
                    legend.position = "bottom",
@@ -347,6 +366,8 @@ fct_arithmetic_mean2 <- function(.checked_data){
         setup$conf_level * 100, "% confidence intervals."
       )
     )
+
+
 
   ##
   ## 8. Result table (tidy data; gt is built in the server) ####################
@@ -386,6 +407,7 @@ fct_arithmetic_mean2 <- function(.checked_data){
   list(
     ER = ari_combi,
     emissions = out_combi,
+    emissions_trans = emissions_trans,
     gg_emissions = out_gg,
     emissions_table = emissions_table
   )

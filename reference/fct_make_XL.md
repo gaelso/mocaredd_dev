@@ -28,6 +28,9 @@ workbook contains:
 - **Sims**: the Monte Carlo simulations used by **Calc MCS** (one column
   per row of **Calc MCS**), written as values.
 
+With `.withMCS = FALSE`, **Calc MCS** and **Sims** are left out and the
+workbook only has the inputs and the Approach 1 calculations.
+
 The Approach 1 formulas follow
 [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md),
 so after recalculation the workbook gives the same carbon stocks,
@@ -53,7 +56,8 @@ fct_make_XL(
   .mcs = NULL,
   .path_in = NULL,
   .path_out,
-  .sims_sheet = TRUE
+  .sims_sheet = TRUE,
+  .withMCS = TRUE
 )
 ```
 
@@ -91,6 +95,12 @@ fct_make_XL(
   If `TRUE` (default), simulations are written to the **Sims** tab and
   their statistics are Excel formulas. If `FALSE`, the statistics are
   written as values and the **Sims** tab is omitted (smaller file).
+
+- .withMCS:
+
+  If `TRUE` (default), add the **Calc MCS** tab (and **Sims**, see
+  `.sims_sheet`). If `FALSE`, the workbook has no simulation tab and
+  `.mcs` and `.sims_sheet` are ignored.
 
 ## Value
 

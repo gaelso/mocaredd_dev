@@ -10,6 +10,14 @@ Unique IDs
 Cross-table matching and logical consistency
 
 
+Period IDs (period_no, trans_period, c_period) can be text
+(e.g. &quot;T1&quot;) or whole numbers (e.g. years, for annual reporting). Numbers
+are converted to text, so period IDs are always text in the returned tables.
+The optional landuse tab lists the land uses in column lu_name, in
+the order used for the land use change matrices. When the tab is present, the
+checks also verify that it has the lu_name column, that land uses are unique
+and that every land use of area (lu_initial, lu_final) and
+carbon (c_lu) is in the list.
 Each check emits a message(), so results can be captured outside the function with
 withCallingHandlers(message = ...) and displayed in a console-style UI
 element. A shinyWidgets progress bar is advanced after each of the
@@ -24,6 +32,14 @@ Unique IDs
 Cross-table matching and logical consistency
 
 
+Period IDs (period_no, trans_period, c_period) can be text
+(e.g. &quot;T1&quot;) or whole numbers (e.g. years, for annual reporting). Numbers
+are converted to text, so period IDs are always text in the returned tables.
+The optional landuse tab lists the land uses in column lu_name, in
+the order used for the land use change matrices. When the tab is present, the
+checks also verify that it has the lu_name column, that land uses are unique
+and that every land use of area (lu_initial, lu_final) and
+carbon (c_lu) is in the list.
 Each check emits a message(), so results can be captured outside the function with
 withCallingHandlers(message = ...) and displayed in a console-style UI
 element. A shinyWidgets progress bar is advanced after each of the
@@ -44,6 +60,10 @@ n_steps steps (1 load + 6 checks)."></head><body>
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/uncertainty-formulas.html">Uncertainty formulas</a></li>
+  </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/openforis/mocaredd/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -69,7 +89,15 @@ conformity checks:</p><ol><li><p>Column names</p></li>
 <li><p>Category variable values</p></li>
 <li><p>Unique IDs</p></li>
 <li><p>Cross-table matching and logical consistency</p></li>
-</ol><p>Each check emits a <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>, so results can be captured outside the function with
+</ol><p>Period IDs (<code>period_no</code>, <code>trans_period</code>, <code>c_period</code>) can be text
+(e.g. <code>"T1"</code>) or whole numbers (e.g. years, for annual reporting). Numbers
+are converted to text, so period IDs are always text in the returned tables.</p>
+<p>The optional <code>landuse</code> tab lists the land uses in column <code>lu_name</code>, in
+the order used for the land use change matrices. When the tab is present, the
+checks also verify that it has the <code>lu_name</code> column, that land uses are unique
+and that every land use of <code>area</code> (<code>lu_initial</code>, <code>lu_final</code>) and
+<code>carbon</code> (<code>c_lu</code>) is in the list.</p>
+<p>Each check emits a <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>, so results can be captured outside the function with
 <code>withCallingHandlers(message = ...)</code> and displayed in a console-style UI
 element. A <code>shinyWidgets</code> progress bar is advanced after each of the
 <code>n_steps</code> steps (1 load + 6 checks).</p>
@@ -127,7 +155,9 @@ unit and carbon fraction.</p></dd>
 
 <dt><code>data</code></dt>
 <dd><p>Named list with elements <code>setup</code>, <code>time</code>, <code>area</code>,
-<code>carbon</code> (the four loaded tables as tibbles).</p></dd>
+<code>carbon</code> (the four loaded tables as tibbles) and <code>landuse</code>
+(<code>NULL</code> if the optional tab is absent, else a tibble with
+<code>lu_name</code>, <code>lu_id</code> and <code>lu_order</code>).</p></dd>
 
 
 </dl><p>The function throws an error (via <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code>) only for unrecoverable failures

@@ -25,6 +25,10 @@
   : Carbon stock formulas and IPCC Approach 1 uncertainty per land use
 - [`fct_forestplot()`](https://openforis.github.io/mocaredd/reference/fct_forestplot.md)
   : Make a forest plot to show Monte Carlo simulation results
+- [`fct_forestplot_XL()`](https://openforis.github.io/mocaredd/reference/fct_forestplot_XL.md)
+  : Export a forest plot table to Excel
+- [`fct_forestplot_gg()`](https://openforis.github.io/mocaredd/reference/fct_forestplot_gg.md)
+  : Make a forest plot table as one image (ggplot)
 - [`fct_histogram()`](https://openforis.github.io/mocaredd/reference/fct_histogram.md)
   : Generate histogram to show the simulations at any stage.
 - [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md)

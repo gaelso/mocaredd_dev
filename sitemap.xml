@@ -2,6 +2,8 @@
 <url><loc>https://openforis.github.io/mocaredd/404.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/CLAUDE.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/LICENSE-text.html</loc></url>
+<url><loc>https://openforis.github.io/mocaredd/articles/index.html</loc></url>
+<url><loc>https://openforis.github.io/mocaredd/articles/uncertainty-formulas.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/authors.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/index.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.html</loc></url>
@@ -13,6 +15,8 @@
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_combine_mcs_P.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_cstock_formula2.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_forestplot.html</loc></url>
+<url><loc>https://openforis.github.io/mocaredd/reference/fct_forestplot_XL.html</loc></url>
+<url><loc>https://openforis.github.io/mocaredd/reference/fct_forestplot_gg.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_histogram.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_make_XL.html</loc></url>
 <url><loc>https://openforis.github.io/mocaredd/reference/fct_make_formula2.html</loc></url>

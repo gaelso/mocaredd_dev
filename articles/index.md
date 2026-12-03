@@ -2,7 +2,8 @@
 
 ### All vignettes
 
-- [Application workflow and features
-  development](https://openforis.github.io/mocaredd/articles/app-features.md):
-- [Guideline for building {mocaredd}
-  workbook](https://openforis.github.io/mocaredd/articles/tuto-template.md):
+- [Uncertainty
+  formulas](https://openforis.github.io/mocaredd/articles/uncertainty-formulas.md):
+
+  Common statistics and uncertainty propagation formulas used in REDD+
+  uncertainty analysis, and how {mocaredd} applies them.

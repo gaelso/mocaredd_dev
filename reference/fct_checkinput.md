@@ -16,6 +16,16 @@ tables, and runs six conformity checks:
 
 6.  Cross-table matching and logical consistency
 
+Period IDs (`period_no`, `trans_period`, `c_period`) can be text (e.g.
+`"T1"`) or whole numbers (e.g. years, for annual reporting). Numbers are
+converted to text, so period IDs are always text in the returned tables.
+
+The optional `landuse` tab lists the land uses in column `lu_name`, in
+the order used for the land use change matrices. When the tab is
+present, the checks also verify that it has the `lu_name` column, that
+land uses are unique and that every land use of `area` (`lu_initial`,
+`lu_final`) and `carbon` (`c_lu`) is in the list.
+
 Each check emits a [`message()`](https://rdrr.io/r/base/message.html),
 so results can be captured outside the function with
 `withCallingHandlers(message = ...)` and displayed in a console-style UI
@@ -80,7 +90,8 @@ A list with three elements:
 - `data`:
 
   Named list with elements `setup`, `time`, `area`, `carbon` (the four
-  loaded tables as tibbles).
+  loaded tables as tibbles) and `landuse` (`NULL` if the optional tab is
+  absent, else a tibble with `lu_name`, `lu_id` and `lu_order`).
 
 The function throws an error (via
 [`stop()`](https://rdrr.io/r/base/stop.html)) only for unrecoverable

@@ -18,8 +18,8 @@ Calc Formulas: every formula used, one per row, with a short
 description;
 Sims: the Monte Carlo simulations used by Calc MCS
 (one column per row of Calc MCS), written as values.
-
-
+With .withMCS = FALSE, Calc MCS and Sims are left out
+and the workbook only has the inputs and the Approach 1 calculations.
 The Approach 1 formulas follow fct_arithmetic_mean3(), so after
 recalculation the workbook gives the same carbon stocks, emission factors,
 emissions and emission reductions. Simulations are random draws and are
@@ -50,8 +50,8 @@ Calc Formulas: every formula used, one per row, with a short
 description;
 Sims: the Monte Carlo simulations used by Calc MCS
 (one column per row of Calc MCS), written as values.
-
-
+With .withMCS = FALSE, Calc MCS and Sims are left out
+and the workbook only has the inputs and the Approach 1 calculations.
 The Approach 1 formulas follow fct_arithmetic_mean3(), so after
 recalculation the workbook gives the same carbon stocks, emission factors,
 emissions and emission reductions. Simulations are random draws and are
@@ -80,6 +80,10 @@ readxl) see empty cells until the file has been opened and saved."></head><body>
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/uncertainty-formulas.html">Uncertainty formulas</a></li>
+  </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/openforis/mocaredd/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -115,7 +119,9 @@ median, confidence interval and U\<!-- %; --></p></li>
 description;</p></li>
 <li><p><strong>Sims</strong>: the Monte Carlo simulations used by <strong>Calc MCS</strong>
 (one column per row of <strong>Calc MCS</strong>), written as values.</p></li>
-</ul><p>The Approach 1 formulas follow <code><a href="fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code>, so after
+</ul><p>With <code>.withMCS = FALSE</code>, <strong>Calc MCS</strong> and <strong>Sims</strong> are left out
+and the workbook only has the inputs and the Approach 1 calculations.</p>
+<p>The Approach 1 formulas follow <code><a href="fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code>, so after
 recalculation the workbook gives the same carbon stocks, emission factors,
 emissions and emission reductions. Simulations are random draws and are
 written as values: the simulation statistics in <strong>Calc MCS</strong> are formulas
@@ -136,7 +142,8 @@ them when the file is opened, but tools that read cached values (e.g.
 <span>  .mcs <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  .path_in <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  <span class="va">.path_out</span>,</span>
-<span>  .sims_sheet <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  .sims_sheet <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>  .withMCS <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -172,6 +179,12 @@ the four tables of <code>.checked_data</code> are written instead.</p></dd>
 <strong>Sims</strong> tab and their statistics are Excel formulas. If
 <code>FALSE</code>, the statistics are written as values and the
 <strong>Sims</strong> tab is omitted (smaller file).</p></dd>
+
+
+<dt id="arg--withmcs">.withMCS<a class="anchor" aria-label="anchor" href="#arg--withmcs"></a></dt>
+<dd><p>If <code>TRUE</code> (default), add the <strong>Calc MCS</strong> tab (and
+<strong>Sims</strong>, see <code>.sims_sheet</code>). If <code>FALSE</code>, the workbook
+has no simulation tab and <code>.mcs</code> and <code>.sims_sheet</code> are ignored.</p></dd>
 
 </dl></div>
     <div class="section level2">

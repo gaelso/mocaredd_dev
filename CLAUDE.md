@@ -125,6 +125,7 @@ verification bodies. The app is offered in English, French and Spanish.
 | `inst/extdata/` | Example and template workbooks offered for download in the app. |
 | `tests/testthat/` | Unit tests. |
 | `tests/running-core-functions.R` | Interactive script that runs the whole calculation chain outside Shiny, the same way the server does. Start here to debug. |
+| `tests/running-removals.R` | Same for removals from gains: `Rscript tests/running-removals.R [workbook]` saves numbers, tables and figures to `tests/workbooks/removals/`. Fills empty gain areas with placeholders in a temp copy. |
 | `tests/workbooks/` | Local user workbooks for testing (**gitignored**, may hold country data). |
 | `tests/experimental/`, `tests/sensitivity/` | Prototypes, not part of the package. |
 | `data-raw/` | Test templates (`test-*.xlsx`, deliberately broken ones too), country workbooks, vendoring scripts. |
@@ -148,7 +149,10 @@ XLSX template
        │    ├─ fct_combine_mcs_P(.period_type = "REF" / "MON")   aggregate to reference / monitoring levels
        │    └─ fct_combine_mcs_ER()                              emission reductions per MON period
        │         └─ fct_calc_res()   median, CI, U% from simulations → fct_forestplot(), fct_histogram()
-       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado()
+       │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"))   removals from gains (optional, annual periods)
+       │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, ERR = ER + REMV
+       ├─ fct_gain_growth()        areas of gain growing per year and transition (used by mean2 and mcs_R)
+       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals yet)
        └─ fct_make_XL()            Excel export with live formulas (Approach 1 formulas follow fct_arithmetic_mean3())
 ```
 
@@ -165,9 +169,10 @@ XLSX template
 
 | Sheet (v2 / v1) | Content |
 |---|---|
-| `setup` / `user_inputs` | One row: `n_iter`, `dg_ext`, `dg_pool`, `ad_annual`, `conf_level`, `digits`, `ran_seed`, `trunc_pdf` (+ `c_unit`, `c_fraction` in v1). |
+| `setup` / `user_inputs` | One row: `n_iter`, `dg_ext`, `dg_pool`, `ad_annual`, `conf_level`, `digits`, `ran_seed`, `trunc_pdf` (+ `c_unit`, `c_fraction` in v1; + optional `gain_method` (`deltaC`), `growth_period` (default 20), `legacy_growth` (default TRUE) in v2). |
 | `time` / `time_periods` | `period_no`, `year_start`, `year_end`, `period_type` (`REF`, `REF1`…, `MON`, `MON1`…; empty = period not used in REF/MON). |
-| `area` / `AD_lu_transitions` | One row per transition: `trans_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, `redd_activity` (`DF`, `DG`, `EN`, `EN_AF`, `EN_RE`). |
+| `area` or `area-loss` / `AD_lu_transitions` | One row per transition: `trans_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, `redd_activity` (`DF`, `DG`, `EN`, `EN_AF`, `EN_RE`). |
+| `area-gain` (v2, optional) | One row per area of gain (e.g. sample plot): `gain_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, optional `gain_no`, `years_partial_growth`. Used only when all periods are annual (`year_start == year_end`), else ignored with a message. |
 | `carbon` / `c_stocks` | One row per land use × element: `c_period` (`ALL` or a period), `c_lu`, `c_element` (`AGB`, `BGB`, `DW`, `LI`, `SOC`, `ALL`, `RS`, `CF`, `DG_ratio`), `c_unit` (`DM`, `C`, `ratio`), `c_value`, `c_se`, `c_pdf`. |
 
 Key rules:
@@ -185,6 +190,21 @@ Key rules:
 - `CF` (carbon fraction) is one global `carbon` row in v2. It's required when any
   element is in `DM`.
 - `ad_annual`: is activity data already annual (TRUE), or a total over the period?
+- **Removals from gains** (annual periods only):
+  - An area gained in year y grows from y to y + growth_period − 1, or for
+    `years_partial_growth` years (capped at growth_period) if it was converted again.
+    Empty or 0 = full growth (Excel shows empty cells as 0).
+  - `setup$legacy_growth` (optional, default TRUE): gains of years with an empty
+    `period_type` keep growing in REF and MON years. FALSE: they're dropped.
+  - Each year, the areas of the same transition are summed (SE = √Σ SE²).
+  - RF = (C_final − C_initial) / growth_period × 44/12. Removals are positive.
+  - RM levels are the mean of a period's years. REMV = RM_MON − RM_REF, and
+    ERR = ER + REMV.
+  - Result rows `RM-<type>`, `REMV-<MON>`, `ERR-<MON>` are added to `ari_res$ER`,
+    the insight table and `res_ER3`.
+  - No Approach 1 uncertainty for removals (NA). The MCS reuse the emission carbon
+    stock simulations, so ER and REMV stay correlated.
+  - Not yet in `fct_sensitivity2()` or `fct_make_XL()`.
 
 ### Input checks (`fct_checkinput()`)
 

@@ -14,7 +14,10 @@ and \code{carbon} tables.}
 }
 \value{
 A data frame with Monte Carlo simulations of CO2 emissions for each land use
-transition, REDD+ activity or emission reductions level.
+transition, REDD+ activity or emission reductions level. Its attribute
+\code{"sims_C"} has the carbon stock simulations of every land use
+(\code{lu_id}, \code{sim_no}, \code{c_stock}), used for removals by
+\code{fct_combine_mcs_R()}.
 }
 \description{
 TBD

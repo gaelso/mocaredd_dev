@@ -17,7 +17,9 @@ A list with elements \code{ER} (reference / monitoring levels and emission
 reductions with mean, se, U\\% and confidence bounds), \code{emissions}
 (per time period, with uncertainty), \code{emissions_trans} (mean
 emissions per land use transition, \code{E} as the activity data and
-\code{E_year} per year), \code{gg_emissions} (figure with
+\code{E_year} per year), \code{removals} and \code{removals_trans}
+(\code{NULL} without gains: removals \code{R} per year and per year and
+land use transition, see Removals), \code{gg_emissions} (figure with
 emissions as lines with confidence interval areas, and emission
 reductions as points with error bars) and
 \code{emissions_table} (a tidy tibble ready to
@@ -39,6 +41,18 @@ emission reduction, the mean, its standard error, and the half-width uncertainty
 \eqn{U\% = z \cdot se / |mean| \cdot 100}, where \eqn{z} is the two-sided normal
 quantile for \code{setup$conf_level}.
 }
+\section{Removals}{
+
+When the input has an \code{area-gain} tab and annual time periods, removals
+are added (see \code{fct_gain_growth()}): removal factor
+\eqn{RF = (C_{final} - C_{initial}) / growth\_period \times 44/12}, removals per
+year \eqn{R = \sum A \times RF}, removal levels (mean of the years of a REF or
+MON period, rows \code{RM-<period type>}), increase in removals
+\eqn{REMV = RM_{MON} - RM_{REF}} (rows \code{REMV-<MON>}) and total
+\eqn{ER + REMV} (rows \code{ERR-<MON>}). Removals are positive values. Their
+Approach 1 uncertainty is not calculated (empty se and U\\%).
+}
+
 \examples{
 path <- system.file("extdata/mocaredd-templatev2-simple.xlsx", package = "mocaredd")
 

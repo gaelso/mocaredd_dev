@@ -23,6 +23,18 @@
 #' and that every land use of \code{area} (\code{lu_initial}, \code{lu_final}) and
 #' \code{carbon} (\code{c_lu}) is in the list.
 #'
+#' In template v2, losses can be in tab \code{area} or \code{area-loss}. The optional
+#' tab \code{area-gain} lists areas of gain (one row per gain, e.g. per sample plot),
+#' with columns \code{gain_period}, \code{lu_initial}, \code{lu_final},
+#' \code{trans_area}, \code{trans_se}, \code{trans_pdf} and the optional
+#' \code{gain_no} (ID), \code{years_partial_growth} and \code{trans_pdf_a/b/c}.
+#' The optional \code{setup} columns \code{gain_method} (default \code{"deltaC"}),
+#' \code{growth_period} (default 20 years) and \code{legacy_growth} (default
+#' \code{TRUE}: gains of years outside REF and MON keep growing in REF and MON;
+#' \code{FALSE}: they are not used) set how removals are calculated.
+#' Gains are only used when all time periods are annual (\code{year_start ==
+#' year_end}): otherwise the tab is ignored, with a message.
+#'
 #' Each check emits a \code{message()}, so results can be captured outside the function with
 #' \code{withCallingHandlers(message = ...)} and displayed in a console-style UI
 #' element. A \code{shinyWidgets} progress bar is advanced after each of the
@@ -64,7 +76,7 @@
 #' @param .minislow   NA or numeric. If numeric, add that value in seconds to system sleep to
 #'                    make checks more visible in the console.
 #'
-#' @return A list with three elements:
+#' @return A list with four elements:
 #' \describe{
 #'   \item{\code{all_ok}}{Logical. \code{TRUE} only if every check passed.}
 #'   \item{\code{template_version}}{Integer, 1 or 2, the detected template version.
@@ -74,7 +86,12 @@
 #'   \item{\code{data}}{Named list with elements \code{setup}, \code{time}, \code{area},
 #'         \code{carbon} (the four loaded tables as tibbles) and \code{landuse}
 #'         (\code{NULL} if the optional tab is absent, else a tibble with
-#'         \code{lu_name}, \code{lu_id} and \code{lu_order}).}
+#'         \code{lu_name}, \code{lu_id} and \code{lu_order}) and \code{gain}
+#'         (\code{NULL} if there is no \code{area-gain} tab or time periods are
+#'         not annual, else the gains with \code{lu_initial_id},
+#'         \code{lu_final_id} and \code{gain_id}).}
+#'   \item{\code{sheets}}{List with the tab names used: \code{area} (e.g.
+#'         \code{"area-loss"}) and \code{gain} (\code{NA} if gains are not used).}
 #' }
 #' The function throws an error (via \code{stop()}) only for unrecoverable failures
 #' (unreadable file, missing sheets). All check outcomes are reported via \code{message()}.
@@ -136,8 +153,10 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
                  "trans_area", "trans_se", "trans_pdf", "trans_pdf_a",
                  "trans_pdf_b", "trans_pdf_c", "redd_activity"),
       carbonv2 = c("c_no", "c_period", "c_element", "c_unit", "c_lu", "c_value",
-                   "c_se", "c_pdf", "c_pdf_a", "c_pdf_b", "c_pdf_c")
-    )
+                   "c_se", "c_pdf", "c_pdf_a", "c_pdf_b", "c_pdf_c"),
+      gain   = c("gain_period", "lu_initial", "lu_final", "trans_area", "trans_se", "trans_pdf")
+    ),
+    gain_method = c("deltaC")
   )
 
 
@@ -198,12 +217,13 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     time   = "time/time_periods",
     area   = "area/AD_lu_transitions",
     carbon = "carbon/c_stocks",
-    landuse = "landuse (optional)"
+    landuse = "landuse (optional)",
+    gain   = "area-gain (optional)"
   )
 
   ## Return "<table label> (<first problem>)" for each failed table. Problems
   ## are passed as named arguments (setup = , time = , area = , carbon = ,
-  ## landuse = ) so
+  ## landuse = , gain = ) so
   ## each one is matched to its table label by name, never by position.
   failed_tables <- function(...) {
     probs <- list(...)
@@ -306,8 +326,11 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     return(out_fail)
   }
 
+  ## v2 losses: tab 'area', or 'area-loss' when gains are reported in 'area-gain'
+  area_sheet_v2  <- intersect(c("area", "area-loss", "area_loss"), sheets_found)[1]
   missing_tabsv1 <- setdiff(checklist$tabs, sheets_found)
-  missing_tabsv2 <- setdiff(checklist$tabsv2, sheets_found)
+  missing_tabsv2 <- setdiff(checklist$tabsv2, c(sheets_found, if (!is.na(area_sheet_v2)) "area")) |>
+    stringr::str_replace("^area$", "area (or area-loss)")
 
   if (length(missing_tabsv1) == 0L) {
     check_version <- 1
@@ -318,7 +341,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
       setup <- dplyr::rename(setup, digits = "round_digits")
     }
     time   <- readxl::read_xlsx(.path, sheet = "time_periods",      na = "NA")
-    area   <- readxl::read_xlsx(.path, sheet = "AD_lu_transitions", na = "NA")
+    area_sheet <- "AD_lu_transitions"
+    area   <- readxl::read_xlsx(.path, sheet = area_sheet, na = "NA")
     carbon <- readxl::read_xlsx(.path, sheet = "c_stocks",          na = "NA")
 
     show_msg(check = T, pass_label = paste0("Tables loaded successfully from template v", check_version))
@@ -328,7 +352,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
 
     setup  <- readxl::read_xlsx(.path, sheet = "setup" , na = "NA")
     time   <- readxl::read_xlsx(.path, sheet = "time"  , na = "NA")
-    area   <- readxl::read_xlsx(.path, sheet = "area"  , na = "NA")
+    area_sheet <- area_sheet_v2
+    area   <- readxl::read_xlsx(.path, sheet = area_sheet, na = "NA")
     carbon <- readxl::read_xlsx(.path, sheet = "carbon", na = "NA")
 
     show_msg(check = T, pass_label = paste0("Tables loaded successfully from template v", check_version))
@@ -343,6 +368,20 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   has_landuse <- "landuse" %in% sheets_found
   landuse <- if (has_landuse) readxl::read_xlsx(.path, sheet = "landuse", na = "NA") else NULL
   if (has_landuse) message("-- Optional tab 'landuse' found: land uses are checked against it.")
+
+  ## + Optional gains ------
+  ## v2 only. 'area-gain' has one row per area of gain (e.g. per sample plot).
+  ## Removals are calculated per year: the tab is ignored if time periods are
+  ## not annual (year_start different from year_end).
+  gain_sheet <- if (check_version == 2) intersect(c("area-gain", "area_gain"), sheets_found)[1] else NA_character_
+  time_is_annual <- isTRUE(all(time$year_start == time$year_end))
+  has_gain <- !is.na(gain_sheet) && time_is_annual
+  gain <- if (has_gain) readxl::read_xlsx(.path, sheet = gain_sheet, na = "NA") else NULL
+  if (has_gain) {
+    message("-- Optional tab '", gain_sheet, "' found: removals from gains are calculated.")
+  } else if (!is.na(gain_sheet)) {
+    message("-- Optional tab '", gain_sheet, "' found but time periods are not annual: removals are not calculated.")
+  }
 
   minislow(.minislow)
 
@@ -375,7 +414,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     time   = missing_col(time,   cols_req[[2]]),
     area   = missing_col(area,   cols_req[[3]]),
     carbon = missing_col(carbon, cols_req[[4]]),
-    landuse = if (has_landuse) missing_col(landuse, "lu_name")
+    landuse = if (has_landuse) missing_col(landuse, "lu_name"),
+    gain   = if (has_gain) missing_col(gain, checklist$cols$gain)
   )
 
   check_cols_all <- length(prob_cols) == 0L
@@ -422,7 +462,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     time   = first_non_null(size_problem(time, 2L), ptype_problem("REF"), ptype_problem("MON")),
     area   = size_problem(area, 2L),       # at least two land use transitions
     carbon = size_problem(carbon, 2L),     # at least one initial + one final C stock
-    landuse = if (has_landuse) size_problem(landuse, 2L)
+    landuse = if (has_landuse) size_problem(landuse, 2L),
+    gain   = if (has_gain) size_problem(gain, 1L)
   )
 
   check_size_all <- length(prob_size) == 0L
@@ -481,6 +522,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
       lgl = !is.na(x) & !toupper(as.character(x)) %in% c("TRUE", "FALSE"),
       chr = rep(FALSE, length(x))
     )
+    ## Numbers stored as text: point at the first text cell, not an empty one
+    if (!any(bad) && is.character(x) && !type %in% c("chr", "chr_lgl", "chr_int")) bad <- !is.na(x)
     if (!any(bad)) bad <- is.na(x)
     if (!any(bad)) bad <- seq_along(x) == 1L
     bad
@@ -505,6 +548,17 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     conf_level = "num", digits = "num", ran_seed = "num_lgl", trunc_pdf = "lgl"
   )
 
+  ## Gain settings are optional: only checked when present and gains are used.
+  ## legacy_growth typed as text ("TRUE" / "FALSE") is converted to logical.
+  if (has_gain) {
+    if (is.character(setup[["legacy_growth"]]) &&
+        all(is.na(setup$legacy_growth) | toupper(setup$legacy_growth) %in% c("TRUE", "FALSE"))) {
+      setup$legacy_growth <- as.logical(toupper(setup$legacy_growth))
+    }
+    gain_set <- c(gain_method = "chr_lgl", growth_period = "num_lgl", legacy_growth = "lgl")
+    spec_setup <- c(spec_setup, gain_set[intersect(names(gain_set), names(setup))])
+  }
+
   spec_time <- c(period_no = "chr_int", year_start = "num", year_end = "num", period_type = "chr")
 
   spec_area <- c(
@@ -527,7 +581,15 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     time   = type_problem(time,   spec_time),
     area   = type_problem(area,   spec_area),
     carbon = type_problem(carbon, spec_carbon),
-    landuse = if (has_landuse) type_problem(landuse, c(lu_name = "chr"))
+    landuse = if (has_landuse) type_problem(landuse, c(lu_name = "chr")),
+    gain   = if (has_gain) type_problem(gain, c(
+      gain_period = "chr_int", lu_initial = "chr", lu_final = "chr",
+      trans_area = "num", trans_se = "num", trans_pdf = "chr",
+      ## Optional columns, checked when present
+      c(gain_no = "chr_int", years_partial_growth = "num_lgl",
+        trans_pdf_a = "num_lgl", trans_pdf_b = "num_lgl", trans_pdf_c = "num_lgl"
+      )[intersect(c("gain_no", "years_partial_growth", "trans_pdf_a", "trans_pdf_b", "trans_pdf_c"), names(gain))]
+    ))
   )
 
   check_dt_all <- length(prob_dt) == 0L
@@ -550,6 +612,31 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   time   <- dplyr::mutate(time,   period_no    = period_to_chr(.data$period_no))
   area   <- dplyr::mutate(area,   trans_period = period_to_chr(.data$trans_period))
   carbon <- dplyr::mutate(carbon, c_period     = period_to_chr(.data$c_period))
+
+  if (has_gain) {
+    ## Gain IDs (e.g. sample plot IDs) can be long numbers: format() keeps all
+    ## digits, as.integer() fails above 2^31
+    id_to_chr <- function(x) {
+      if (is.numeric(x)) dplyr::if_else(is.na(x), NA_character_, format(x, scientific = FALSE, trim = TRUE)) else x
+    }
+    gain <- dplyr::mutate(gain, gain_period = period_to_chr(.data$gain_period))
+    if ("gain_no" %in% names(gain)) gain <- dplyr::mutate(gain, gain_no = id_to_chr(.data$gain_no))
+
+    ## Optional settings and columns: defaults (deltaC method, 20 years of growth, full growth)
+    if (!"gain_method" %in% names(setup))   setup$gain_method <- NA_character_
+    if (!"growth_period" %in% names(setup)) setup$growth_period <- NA_real_
+    if (!"legacy_growth" %in% names(setup)) setup$legacy_growth <- NA
+    setup <- setup |>
+      dplyr::mutate(
+        gain_method   = dplyr::coalesce(as.character(.data$gain_method), "deltaC"),
+        growth_period = dplyr::coalesce(as.numeric(.data$growth_period), 20),
+        legacy_growth = dplyr::coalesce(as.logical(.data$legacy_growth), TRUE)
+      )
+    if (!"years_partial_growth" %in% names(gain)) gain$years_partial_growth <- NA_real_
+    for (col in c("trans_pdf_a", "trans_pdf_b", "trans_pdf_c")) {
+      if (!col %in% names(gain)) gain[[col]] <- NA_real_
+    }
+  }
 
   minislow(.minislow)
 
@@ -610,8 +697,20 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
         c_unit    = paste0(allowed(cats$c_unit), " (DM or C for carbon pools)"),
         c_pdf     = allowed(cats$pdf)
       )
+    ),
+    gain = if (has_gain) first_cell(
+      gain,
+      list(trans_pdf = !stringr::str_to_lower(gain$trans_pdf) %in% cats$pdf),
+      .notes = c(trans_pdf = allowed(cats$pdf))
     )
   )
+
+  ## Gain method is a setup value, checked only when gains are used
+  if (has_gain && !setup$gain_method %in% checklist$gain_method) {
+    prob_cats <- c(prob_cats, failed_tables(setup = first_cell(
+      setup, list(gain_method = TRUE), .notes = c(gain_method = allowed(checklist$gain_method))
+    )))
+  }
 
   check_cats_all <- length(prob_cats) == 0L
 
@@ -660,6 +759,19 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   }
 
 
+  ## Gains: several rows can share a period and land uses (e.g. one row per
+  ## sample plot), gain_no makes them unique (row number if no gain_no column)
+  if (has_gain) {
+    has_gain_no <- "gain_no" %in% names(gain)
+    gain <- gain |>
+      dplyr::mutate(
+        lu_initial_id = label2id(.data$lu_initial),
+        lu_final_id   = label2id(.data$lu_final),
+        gain_no       = if (has_gain_no) .data$gain_no else as.character(dplyr::row_number()),
+        gain_id       = paste(.data$gain_period, .data$lu_initial_id, .data$lu_final_id, .data$gain_no, sep = "*")
+      )
+  }
+
   ## Land use list: v2 IDs from labels as in 'area' and 'carbon', v1 IDs as is
   if (has_landuse) {
     landuse <- landuse |>
@@ -697,7 +809,10 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     time   = id_problem(time,   time$period_no, "period_no"),
     area   = id_problem(area,   area$trans_id,  id_parts_area),
     carbon = id_problem(carbon, carbon$c_id,    id_parts_carbon),
-    landuse = if (has_landuse) id_problem(landuse, landuse$lu_id, "lu_name")
+    landuse = if (has_landuse) id_problem(landuse, landuse$lu_id, "lu_name"),
+    gain   = if (has_gain) id_problem(
+      gain, gain$gain_id, c("gain_period", "lu_initial", "lu_final", if (has_gain_no) "gain_no")
+    )
   )
 
   check_ids_all <- length(prob_ids) == 0L
@@ -827,6 +942,43 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
 
 
 
+  ## + Gains (optional) ------
+  ## Gain periods and land uses must exist, areas and SEs must be numbers >= 0,
+  ## years_partial_growth >= 0 when filled and growth_period > 0. The first
+  ## problem is located directly.
+  loc_gain <- if (has_gain) {
+    lu_in_carbon_all <- unique(carbon$c_lu_id)
+    not_in_lu <- function(x) {
+      !x %in% lu_in_carbon_all | (if (has_landuse) !x %in% landuse$lu_id else FALSE)
+    }
+    first_non_null(
+      in_table("setup", first_cell(
+        setup, list(growth_period = !isTRUE(setup$growth_period > 0)),
+        .notes = c(growth_period = "expected a number > 0 (years to reach the carbon stock of the final land use)")
+      )),
+      in_table("gain", first_cell(
+        gain,
+        list(
+          gain_period = !gain$gain_period %in% time$period_no,
+          lu_initial  = not_in_lu(gain$lu_initial_id),
+          lu_final    = not_in_lu(gain$lu_final_id),
+          trans_area  = !dplyr::coalesce(gain$trans_area >= 0, FALSE),
+          trans_se    = !dplyr::coalesce(gain$trans_se >= 0, FALSE),
+          years_partial_growth = !is.na(gain$years_partial_growth) & gain$years_partial_growth < 0
+        ),
+        .notes = c(
+          gain_period = "not in time/period_no",
+          lu_initial  = paste0("no carbon stock", if (has_landuse) " or not in landuse/lu_name"),
+          lu_final    = paste0("no carbon stock", if (has_landuse) " or not in landuse/lu_name"),
+          trans_area  = "expected a number >= 0",
+          trans_se    = "expected a number >= 0",
+          years_partial_growth = "expected a number >= 0 or empty"
+        )
+      ))
+    )
+  }
+  check_match_gain <- is.null(loc_gain)
+
   ## + Locate first problems ------
   ## Only computed for failed checks
   lu_cols <- if (v1) c("lu_initial_id", "lu_final_id") else c("lu_initial", "lu_final")
@@ -909,7 +1061,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   with_loc <- function(.label, .loc) if (is.null(.loc)) .label else paste0(.label, " (", .loc, ")")
 
   match_flags  <- c(check_match_period_area, check_match_period_carbon, check_match_lu_id,
-                    check_match_landuse, check_match_dm, check_match_rsagb, check_match_dg)
+                    check_match_landuse, check_match_dm, check_match_rsagb, check_match_dg,
+                    check_match_gain)
   match_labels <- c(
     with_loc("trans_period does not match period_no", loc_period_area),
     with_loc("c_period does not match period_no", loc_period_carbon),
@@ -923,7 +1076,8 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
         if (length(dg_lu_bad) > 0) paste0(" (dg_ext: '", setup$dg_ext, "', LUs: ", paste(dg_lu_bad, collapse = ", "), ")")
       ),
       loc_dg
-    )
+    ),
+    with_loc("area-gain does not match time, carbon or setup", loc_gain)
   )
 
   check_match_all <- all(match_flags)
@@ -979,9 +1133,12 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   list(
     all_ok           = all_ok,
     template_version = check_version,
+    ## Tab names in the input file (area: 'area' or 'area-loss'; gain: NA if not used)
+    sheets           = list(area = area_sheet, gain = if (has_gain) gain_sheet else NA_character_),
     data             = list(
       setup = setup, time = time, area = area, carbon = carbon,
-      landuse = if (has_landuse) dplyr::select(landuse, "lu_name", "lu_id", "lu_order")
+      landuse = if (has_landuse) dplyr::select(landuse, "lu_name", "lu_id", "lu_order"),
+      gain    = gain
       )
   )
 

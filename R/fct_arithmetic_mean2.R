@@ -16,6 +16,16 @@
 #' \eqn{U\% = z \cdot se / |mean| \cdot 100}, where \eqn{z} is the two-sided normal
 #' quantile for \code{setup$conf_level}.
 #'
+#' @section Removals:
+#' When the input has an \code{area-gain} tab and annual time periods, removals
+#' are added (see \code{fct_gain_growth()}): removal factor
+#' \eqn{RF = (C_{final} - C_{initial}) / growth\_period \times 44/12}, removals per
+#' year \eqn{R = \sum A \times RF}, removal levels (mean of the years of a REF or
+#' MON period, rows \code{RM-<period type>}), increase in removals
+#' \eqn{REMV = RM_{MON} - RM_{REF}} (rows \code{REMV-<MON>}) and total
+#' \eqn{ER + REMV} (rows \code{ERR-<MON>}). Removals are positive values. Their
+#' Approach 1 uncertainty is not calculated (empty se and U\%).
+#'
 #' @param .checked_data The list returned by \code{fct_checkinput()}. Its
 #'             \code{template_version} element drives version-specific behaviour and its
 #'             \code{data} element supplies the \code{setup}, \code{time}, \code{area}
@@ -25,7 +35,9 @@
 #'         reductions with mean, se, U\% and confidence bounds), \code{emissions}
 #'         (per time period, with uncertainty), \code{emissions_trans} (mean
 #'         emissions per land use transition, \code{E} as the activity data and
-#'         \code{E_year} per year), \code{gg_emissions} (figure with
+#'         \code{E_year} per year), \code{removals} and \code{removals_trans}
+#'         (\code{NULL} without gains: removals \code{R} per year and per year and
+#'         land use transition, see Removals), \code{gg_emissions} (figure with
 #'         emissions as lines with confidence interval areas, and emission
 #'         reductions as points with error bars) and
 #'         \code{emissions_table} (a tidy tibble ready to
@@ -244,6 +256,63 @@ fct_arithmetic_mean2 <- function(.checked_data){
     dplyr::select("period_no", "year_start", "year_end", "period_type") |>
     dplyr::arrange(.data$year_start)
 
+  ##
+  ## 6.1 Removals from gains (annual time periods only) =======================
+  ##
+  ## Areas of gain grow for growth_period years (or years_partial_growth years),
+  ## see fct_gain_growth(). Removal factor of a transition, at the means:
+  ## RF = (C final - C initial) / growth_period * 44/12 (tCO2/ha/yr).
+  ## Removals are positive. REMV = removals MON - removals REF, so that the total
+  ## ER + REMV adds the increase in removals to the emission reductions.
+  ## Approach 1 uncertainty is not calculated for removals (se and U% empty).
+  has_gain <- !is.null(.checked_data$data$gain)
+  removals_year <- NULL
+  removals_pair <- NULL
+
+  if (has_gain) {
+
+    ## + Removal factors and removals per year and transition ----
+    growth <- fct_gain_growth(.checked_data)
+    rf_pair <- growth |>
+      dplyr::distinct(.data$gain_pair, .data$lu_initial_id, .data$lu_final_id) |>
+      dplyr::mutate(
+        C_i = purrr::map_dbl(.data$lu_initial_id, C_of, pm = prim_mean),
+        C_f = purrr::map_dbl(.data$lu_final_id,   C_of, pm = prim_mean),
+        RF  = (.data$C_f - .data$C_i) / setup$growth_period * 44 / 12
+      )
+    removals_pair <- growth |>
+      dplyr::left_join(dplyr::select(rf_pair, "gain_pair", "C_i", "C_f", "RF"), by = "gain_pair") |>
+      dplyr::mutate(R = .data$A * .data$RF)
+
+    ## + Removals per year (0 when no area is growing) ----
+    removals_year <- period_meta |>
+      dplyr::left_join(
+        dplyr::summarise(removals_pair, R = sum(.data$R), A = sum(.data$A), .by = "time_period"),
+        by = c("period_no" = "time_period")
+      ) |>
+      dplyr::mutate(R = dplyr::coalesce(.data$R, 0), A = dplyr::coalesce(.data$A, 0))
+
+    ## + Removal levels, increase in removals and total ----
+    ## Periods are annual: the level is the mean of the annual removals
+    rm_level <- purrr::map_dbl(c(ref_types, mon_types), function(pt) {
+      mean(removals_year$R[removals_year$period_type %in% pt])
+    }) |>
+      stats::setNames(c(ref_types, mon_types))
+
+    rm_ref  <- rm_level[[ref_types[1]]]
+    rm_remv <- rm_level[mon_types] - rm_ref
+    er_mon  <- ari_combi$E[match(paste0("ER-", mon_types), ari_combi$period_type)]
+
+    ari_combi <- dplyr::bind_rows(
+      ari_combi,
+      dplyr::tibble(
+        period_type = c(paste0("RM-", c(ref_types, mon_types)), paste0("REMV-", mon_types), paste0("ERR-", mon_types)),
+        E           = c(unname(rm_level), unname(rm_remv), er_mon + unname(rm_remv)),
+        E_se = NA_real_, E_U = NA_real_, E_lower = NA_real_, E_upper = NA_real_
+      )
+    )
+  }
+
   out_combi <- period_meta |>
     dplyr::rowwise() |>
     dplyr::mutate(
@@ -264,7 +333,13 @@ fct_arithmetic_mean2 <- function(.checked_data){
   ## confidence interval (error bar), on their own axis.
   FREL <- stat_of(paste0("PT.", ref_types[1]))$mean / 1e6
 
-  panel_lab <- c("Emissions\n(MtCO2e/y)", "Reductions\n(MtCO2e/y)")
+  ## With gains, a middle panel shows removals and the bottom panel adds ER + REMV
+  panel_lab <- if (has_gain) {
+    c("Emissions\n(MtCO2e/y)", "Removals\n(MtCO2e/y)", "Reductions\n(MtCO2e/y)")
+  } else {
+    c("Emissions\n(MtCO2e/y)", "Reductions\n(MtCO2e/y)")
+  }
+  panel_er <- panel_lab[length(panel_lab)]
 
   out_mark <- period_meta |>
     dplyr::mutate(
@@ -293,16 +368,44 @@ fct_arithmetic_mean2 <- function(.checked_data){
       ER_lower = .data$E_lower / 1e6,
       ER_upper = .data$E_upper / 1e6,
       label    = paste0(round(.data$ER, 2), "\n\u00b1", round(.data$E_U), "%"),
-      panel    = factor(panel_lab[2], levels = panel_lab)
+      panel    = factor(panel_er, levels = panel_lab),
+      ## Room for ER + REMV next to ER
+      x        = if (has_gain) .data$x - 0.2 else .data$x
     )
+
+  ## + Removals per year, REF removal level, and ER + REMV (no Approach 1 CI) ----
+  if (has_gain) {
+    rem_mark <- removals_year |>
+      dplyr::mutate(
+        R     = .data$R / 1e6,
+        xmin  = .data$year_start - 0.5,
+        xmax  = .data$year_end + 0.5,
+        panel = factor(panel_lab[2], levels = panel_lab),
+        period_type = dplyr::coalesce(.data$period_type, "Not used")
+      )
+    rem_ref <- dplyr::tibble(
+      y = rm_ref / 1e6, x = min(rem_mark$xmin), xend = max(rem_mark$xmax),
+      panel = factor(panel_lab[2], levels = panel_lab)
+    )
+    out_err <- out_er |>
+      dplyr::select("period_type", "x") |>
+      dplyr::mutate(
+        x     = .data$x + 0.4,
+        ERR   = ari_combi$E[match(paste0("ERR-", .data$period_type), ari_combi$period_type)] / 1e6,
+        label = paste0("ER+REMV\n", round(.data$ERR, 2)),
+        panel = factor(panel_er, levels = panel_lab)
+      )
+  }
 
   ## Zero in both panels, zero line in the ER panel
   zero <- dplyr::tibble(panel = factor(panel_lab, levels = panel_lab), y = 0)
+  zero_er <- zero |> dplyr::filter(.data$panel == panel_er)
 
   ## Nearest xterm-256 colours (xterm id); green is kept for ER
   col_ref <- "#005FAF"                                                    # 25
   col_mon <- c("#D7AF00", "#D75F00", "#D787AF", "#5FAFD7", "#FFD75F")     # 178, 166, 175, 74, 221
   col_er  <- "#00875F"                                                    # 29
+  col_err <- "#5F5FAF"                                                    # 61
 
   pal <- c(
     stats::setNames(rep(col_ref, length(ref_types)), ref_types),
@@ -318,7 +421,7 @@ fct_arithmetic_mean2 <- function(.checked_data){
 
   out_gg <- ggplot2::ggplot() +
     ggplot2::geom_blank(data = zero, ggplot2::aes(x = min(out_mark$xmin), y = .data$y)) +
-    ggplot2::geom_hline(data = zero[2, ], ggplot2::aes(yintercept = .data$y), colour = "gray50", linetype = "dashed") +
+    ggplot2::geom_hline(data = zero_er, ggplot2::aes(yintercept = .data$y), colour = "gray50", linetype = "dashed") +
     ## Emissions: confidence interval as area, mean as line
     ggplot2::geom_rect(
       data = out_mark,
@@ -348,6 +451,26 @@ fct_arithmetic_mean2 <- function(.checked_data){
       ggplot2::aes(x = .data$x, y = .data$ER_upper, label = .data$label),
       colour = col_er, fontface = "bold", size = 4, vjust = -0.3, lineheight = 0.9
     ) +
+    ## Removals (only with gains): annual removals as lines, REF level dashed,
+    ## ER + REMV as a point next to ER
+    (if (has_gain) list(
+      ggplot2::geom_segment(
+        data = rem_ref,
+        ggplot2::aes(x = .data$x, xend = .data$xend, y = .data$y, yend = .data$y),
+        colour = col_ref, linewidth = 0.8, linetype = "dashed"
+      ),
+      ggplot2::geom_segment(
+        data = rem_mark,
+        ggplot2::aes(x = .data$xmin, xend = .data$xmax, y = .data$R, yend = .data$R, colour = .data$period_type),
+        linewidth = 1.2
+      ),
+      ggplot2::geom_point(data = out_err, ggplot2::aes(x = .data$x, y = .data$ERR), colour = col_err, size = 4, shape = 18),
+      ggplot2::geom_text(
+        data = out_err,
+        ggplot2::aes(x = .data$x, y = .data$ERR, label = .data$label),
+        colour = col_err, fontface = "bold", size = 4, vjust = -0.5, lineheight = 0.9
+      )
+    )) +
     ggplot2::facet_grid(rows = ggplot2::vars(.data$panel), scales = "free_y", switch = "y") +
     ggplot2::scale_colour_manual(values = pal, na.value = "gray50", aesthetics = c("colour", "fill")) +
     ggplot2::scale_x_continuous(breaks = seq(yr_min, yr_max, by = yr_step), minor_breaks = NULL) +
@@ -362,8 +485,9 @@ fct_arithmetic_mean2 <- function(.checked_data){
     ggplot2::labs(
       x = "Years", y = NULL, colour = "", fill = "",
       caption = paste0(
-        "Lines: mean annual emissions, dashed: reference level. Areas and error bars: ",
-        setup$conf_level * 100, "% confidence intervals."
+        "Lines: mean annual emissions", if (has_gain) " and removals", ", dashed: reference level. Areas and error bars: ",
+        setup$conf_level * 100, "% confidence intervals.",
+        if (has_gain) "\nRemovals: no Approach 1 uncertainty, see the simulations. ER+REMV: emission reductions and increase in removals."
       )
     )
 
@@ -388,6 +512,7 @@ fct_arithmetic_mean2 <- function(.checked_data){
     dplyr::ungroup()
 
   tbl_summary <- ari_combi |>
+    dplyr::filter(!stringr::str_detect(.data$period_type, "^(RM|REMV|ERR)-")) |>
     dplyr::transmute(
       grp   = dplyr::if_else(
         stringr::str_detect(.data$period_type, "^ER-"),
@@ -402,12 +527,45 @@ fct_arithmetic_mean2 <- function(.checked_data){
       total = .data$E, U_pct = .data$E_U
     )
 
-  emissions_table <- dplyr::bind_rows(tbl_period, tbl_summary)
+  ## + Removals: per year, levels, increase in removals (REMV) and total ER + REMV ----
+  ## Removals are positive, in the 'total' column; no Approach 1 U% for removals
+  if (has_gain) {
+    tbl_rem_period <- removals_year |>
+      dplyr::transmute(
+        grp   = "Removals by time period",
+        item  = dplyr::coalesce(.data$period_type, "No period"),
+        years = ifelse(.data$year_start == .data$year_end, as.character(.data$year_start),
+                       paste0(.data$year_start, "-", .data$year_end)),
+        DF = NA_real_, DG = NA_real_, total = .data$R, U_pct = NA_real_
+      )
+    tbl_rem_levels <- dplyr::tibble(
+      grp   = "Reference and monitoring removals",
+      item  = paste0("Removals ", c(ref_types, mon_types)),
+      years = NA_character_, DF = NA_real_, DG = NA_real_,
+      total = unname(rm_level), U_pct = NA_real_
+    )
+    tbl_rem_err <- dplyr::tibble(
+      grp   = "Emission reductions and removals",
+      item  = c(paste0("Removal increase (REMV) ", mon_types), paste0("Total (ER + REMV) ", mon_types)),
+      years = NA_character_, DF = NA_real_, DG = NA_real_,
+      total = c(unname(rm_remv), er_mon + unname(rm_remv)), U_pct = NA_real_
+    )
+  } else {
+    tbl_rem_period <- tbl_rem_levels <- tbl_rem_err <- NULL
+  }
+
+  ## Groups are shown in the order of their first row
+  is_err_row <- tbl_summary$grp == "Emission reductions and removals"
+  emissions_table <- dplyr::bind_rows(
+    tbl_period, tbl_rem_period, tbl_summary[!is_err_row, ], tbl_rem_levels, tbl_summary[is_err_row, ], tbl_rem_err
+  )
 
   list(
     ER = ari_combi,
     emissions = out_combi,
     emissions_trans = emissions_trans,
+    removals = removals_year,
+    removals_trans = removals_pair,
     gg_emissions = out_gg,
     emissions_table = emissions_table
   )

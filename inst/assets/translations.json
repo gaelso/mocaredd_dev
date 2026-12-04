@@ -1025,6 +1025,41 @@
       "en": "Yes, reset",
       "fr": "Oui, réinitialiser",
       "sp": "Sí, restablecer"
+    },
+    {
+      "en": "Removals by time period",
+      "fr": "Absorptions par période",
+      "sp": "Absorciones por período"
+    },
+    {
+      "en": "Reference and monitoring removals",
+      "fr": "Absorptions de référence et de suivi",
+      "sp": "Absorciones de referencia y de monitoreo"
+    },
+    {
+      "en": "Removals",
+      "fr": "Absorptions",
+      "sp": "Absorciones"
+    },
+    {
+      "en": "Removal increase (REMV)",
+      "fr": "Hausse des absorptions (REMV)",
+      "sp": "Aumento de las absorciones (REMV)"
+    },
+    {
+      "en": "Total (ER + REMV)",
+      "fr": "Total (RE + REMV)",
+      "sp": "Total (RE + REMV)"
+    },
+    {
+      "en": "Removals from gains are positive values (tCO2e/yr), in the Total column. REMV: monitoring minus reference removals. Total: emission reductions plus REMV. Approach 1 uncertainty is not calculated for removals: see the simulations.",
+      "fr": "Les absorptions dues aux gains sont des valeurs positives (tCO2e/an), dans la colonne Total. REMV : absorptions de suivi moins absorptions de référence. Total : réductions d'émissions plus REMV. L'incertitude de l'approche 1 n'est pas calculée pour les absorptions : voir les simulations.",
+      "sp": "Las absorciones por ganancias son valores positivos (tCO2e/año), en la columna Total. REMV: absorciones de monitoreo menos absorciones de referencia. Total: reducciones de emisiones más REMV. La incertidumbre del enfoque 1 no se calcula para las absorciones: ver las simulaciones."
+    },
+    {
+      "en": "Simulate removals from gains...",
+      "fr": "Simulation des absorptions dues aux gains...",
+      "sp": "Simulación de las absorciones por ganancias..."
     }
   ]
 }

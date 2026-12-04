@@ -28,7 +28,7 @@ after all checks are passed.}
 make checks more visible in the console.}
 }
 \value{
-A list with three elements:
+A list with four elements:
 \describe{
 \item{\code{all_ok}}{Logical. \code{TRUE} only if every check passed.}
 \item{\code{template_version}}{Integer, 1 or 2, the detected template version.
@@ -38,7 +38,12 @@ unit and carbon fraction.}
 \item{\code{data}}{Named list with elements \code{setup}, \code{time}, \code{area},
 \code{carbon} (the four loaded tables as tibbles) and \code{landuse}
 (\code{NULL} if the optional tab is absent, else a tibble with
-\code{lu_name}, \code{lu_id} and \code{lu_order}).}
+\code{lu_name}, \code{lu_id} and \code{lu_order}) and \code{gain}
+(\code{NULL} if there is no \code{area-gain} tab or time periods are
+not annual, else the gains with \code{lu_initial_id},
+\code{lu_final_id} and \code{gain_id}).}
+\item{\code{sheets}}{List with the tab names used: \code{area} (e.g.
+\code{"area-loss"}) and \code{gain} (\code{NA} if gains are not used).}
 }
 The function throws an error (via \code{stop()}) only for unrecoverable failures
 (unreadable file, missing sheets). All check outcomes are reported via \code{message()}.
@@ -65,6 +70,18 @@ the order used for the land use change matrices. When the tab is present, the
 checks also verify that it has the \code{lu_name} column, that land uses are unique
 and that every land use of \code{area} (\code{lu_initial}, \code{lu_final}) and
 \code{carbon} (\code{c_lu}) is in the list.
+
+In template v2, losses can be in tab \code{area} or \code{area-loss}. The optional
+tab \code{area-gain} lists areas of gain (one row per gain, e.g. per sample plot),
+with columns \code{gain_period}, \code{lu_initial}, \code{lu_final},
+\code{trans_area}, \code{trans_se}, \code{trans_pdf} and the optional
+\code{gain_no} (ID), \code{years_partial_growth} and \code{trans_pdf_a/b/c}.
+The optional \code{setup} columns \code{gain_method} (default \code{"deltaC"}),
+\code{growth_period} (default 20 years) and \code{legacy_growth} (default
+\code{TRUE}: gains of years outside REF and MON keep growing in REF and MON;
+\code{FALSE}: they are not used) set how removals are calculated.
+Gains are only used when all time periods are annual (\code{year_start ==
+year_end}): otherwise the tab is ignored, with a message.
 
 Each check emits a \code{message()}, so results can be captured outside the function with
 \code{withCallingHandlers(message = ...)} and displayed in a console-style UI

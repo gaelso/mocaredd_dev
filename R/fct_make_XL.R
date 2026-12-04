@@ -113,7 +113,9 @@ fct_make_XL <- function(.checked_data, .mcs = NULL, .path_in = NULL, .path_out, 
   ##
 
   in_sheet <- if (is_v2) {
-    c(setup = "setup", time = "time", area = "area", carbon = "carbon")
+    ## Losses can be in 'area' or 'area-loss' (see fct_checkinput())
+    area_sheet <- if (!is.null(.checked_data$sheets$area)) .checked_data$sheets$area else "area"
+    c(setup = "setup", time = "time", area = area_sheet, carbon = "carbon")
   } else {
     c(setup = "user_inputs", time = "time_periods", area = "AD_lu_transitions", carbon = "c_stocks")
   }

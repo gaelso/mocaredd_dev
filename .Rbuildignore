@@ -22,3 +22,4 @@
 ^tests/sensitivity$
 ^CLAUDE\.md$
 ^\.claude$
+^tests/running-removals\.R$

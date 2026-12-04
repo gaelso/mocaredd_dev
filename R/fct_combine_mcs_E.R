@@ -9,7 +9,10 @@
 #'             and \code{carbon} tables.
 #'
 #' @return A data frame with Monte Carlo simulations of CO2 emissions for each land use
-#'         transition, REDD+ activity or emission reductions level.
+#'         transition, REDD+ activity or emission reductions level. Its attribute
+#'         \code{"sims_C"} has the carbon stock simulations of every land use
+#'         (\code{lu_id}, \code{sim_no}, \code{c_stock}), used for removals by
+#'         \code{fct_combine_mcs_R()}.
 #'
 #' @importFrom rlang .data
 #'
@@ -402,6 +405,11 @@ fct_combine_mcs_E <- function(.checked_data){
   ##
   ## 6. Output simulation table ####
   ##
+
+  ## Carbon stock simulations of every land use, as an attribute, so removals
+  ## (fct_combine_mcs_R()) use the same simulated stocks as emissions
+  attr(sims_Eannual, "sims_C") <- dplyr::select(sims_C, "lu_id", "sim_no", "c_stock")
+
   sims_Eannual
 
 } ## END FUNCTION

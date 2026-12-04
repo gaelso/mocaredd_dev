@@ -15,7 +15,9 @@ fct_histogram(.data, .res, .id, .value, .value_type, ...)
 
 \item{.value}{simulated values column in .data.}
 
-\item{.value_type}{"E" or "ER" if .data represents emissions or emission reductions respectively.}
+\item{.value_type}{"E" (emissions), "ER" (emission reductions), "R" (removals),
+"REMV" (increase in removals) or "ERR" (emission reductions
+and removals, ER + REMV).}
 
 \item{...}{filter query, passed to \code{\link[dplyr:filter]{dplyr::filter()}}.}
 }

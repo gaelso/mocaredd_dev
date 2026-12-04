@@ -44,11 +44,12 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
     observeEvent(input$load_xlsx, {
 
       rv$inputs$xlsx_path    <- input$load_xlsx$datapath
+      ## v2 losses can be in 'area' or 'area-loss' (when gains are in 'area-gain')
+      tabs_found <- readxl::excel_sheets(input$load_xlsx$datapath)
+      if (any(c("area-loss", "area_loss") %in% tabs_found)) tabs_found <- c(tabs_found, "area")
       rv$inputs$xlsx_tabs_ok <- all(
-        c("user_inputs", "time_periods", "AD_lu_transitions", "c_stocks") %in%
-          readxl::excel_sheets(input$load_xlsx$datapath) |
-        c("setup", "time", "area", "carbon") %in%
-          readxl::excel_sheets(input$load_xlsx$datapath)
+        c("user_inputs", "time_periods", "AD_lu_transitions", "c_stocks") %in% tabs_found |
+        c("setup", "time", "area", "carbon") %in% tabs_found
       )
 
       shinyjs::hide("msg_no_data")
@@ -349,20 +350,32 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
     output$check_result_table <- gt::render_gt({
       req(rv$checks$all_ok, rv$checks$ari_res)
 
-      ## Group and row labels of fct_arithmetic_mean2() are the en values of the keys
+      ## Group and row labels of fct_arithmetic_mean2() are the en values of the
+      ## keys. Row labels start with a key followed by a period type, e.g.
+      ## "Reduction MON1": the key part is translated. Keys with brackets come
+      ## first ("Removal increase (REMV)" before "Removals"...).
+      grp_keys  <- c("check_tbl_grp_period", "check_tbl_grp_rem", "check_tbl_grp_levels",
+                     "check_tbl_grp_rlevels", "check_tbl_grp_err")
+      item_keys <- c("check_tbl_ref", "check_tbl_remv", "check_tbl_errtot", "check_tbl_rem",
+                     "check_tbl_emi", "check_tbl_red")
+      tr_item <- function(x) {
+        for (k in item_keys) {
+          en <- .tr[[k]]
+          is_k <- startsWith(x, paste0(en, " ")) | x == en
+          x[is_k] <- paste0(i18n$t(en), substring(x[is_k], nchar(en) + 1))
+        }
+        x[x == .tr$check_tbl_noperiod] <- i18n$t(.tr$check_tbl_noperiod)
+        x
+      }
+      has_rem <- !is.null(rv$checks$ari_res$removals)
+
       rv$checks$ari_res$emissions_table |>
         dplyr::mutate(
-          grp = dplyr::case_when(
-            .data$grp == .tr$check_tbl_grp_period ~ i18n$t(.tr$check_tbl_grp_period),
-            .data$grp == .tr$check_tbl_grp_levels ~ i18n$t(.tr$check_tbl_grp_levels),
-            .data$grp == .tr$check_tbl_grp_err    ~ i18n$t(.tr$check_tbl_grp_err),
-            TRUE                                  ~ .data$grp
-          ),
-          item = .data$item |>
-            stringr::str_replace(paste0("^", .tr$check_tbl_ref), i18n$t(.tr$check_tbl_ref)) |>
-            stringr::str_replace(paste0("^", .tr$check_tbl_emi, " "), paste0(i18n$t(.tr$check_tbl_emi), " ")) |>
-            stringr::str_replace(paste0("^", .tr$check_tbl_red, " "), paste0(i18n$t(.tr$check_tbl_red), " ")) |>
-            stringr::str_replace(paste0("^", .tr$check_tbl_noperiod, "$"), i18n$t(.tr$check_tbl_noperiod))
+          grp  = purrr::map_chr(.data$grp, function(g) {
+            k <- grp_keys[purrr::map_lgl(grp_keys, \(k) identical(.tr[[k]], g))]
+            if (length(k) == 1) i18n$t(.tr[[k]]) else g
+          }),
+          item = tr_item(.data$item)
         ) |>
         gt::gt(rowname_col = "item", groupname_col = "grp") |>
         gt::tab_spanner(label = i18n$t(.tr$check_tbl_spanner), columns = c("DF", "DG", "total")) |>
@@ -373,7 +386,8 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         gt::fmt_number(columns = c("DF", "DG", "total"), decimals = 0, use_seps = TRUE) |>
         gt::fmt_number(columns = "U_pct", decimals = 1, pattern = "{x}%") |>
         gt::sub_missing(columns = gt::everything(), missing_text = "") |>
-        gt::cols_align(align = "right", columns = c("DF", "DG", "total", "U_pct"))
+        gt::cols_align(align = "right", columns = c("DF", "DG", "total", "U_pct")) |>
+        (\(tb) if (has_rem) gt::tab_source_note(tb, i18n$t(.tr$check_tbl_rem_note)) else tb)()
     })
 
     ## 2.2 Arithmetic mean plot ================================================
@@ -558,6 +572,29 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         .ad_annual = rv$inputs$setup$ad_annual
       )
 
+      ## Removals from gains (optional, annual time periods only) ---------------
+      ## Same carbon stock simulations as the emissions
+      rv$mcs$sim_gain <- NULL
+      rv$mcs$sim_RM   <- NULL
+      rv$mcs$sim_REMV <- NULL
+      if (!is.null(rv$checked$data$gain)) {
+        shinyWidgets::updateProgressBar(
+          session = session, id = "prog_res", value = 50,
+          title = i18n$t(.tr$res_prog_rem), status = "primary"
+        )
+        rv$mcs$sim_gain <- fct_combine_mcs_R(
+          .checked_data = rv$checked,
+          .sims_C       = attr(rv$mcs$sim_trans, "sims_C")
+        )
+        sim_rem <- fct_combine_mcs_REMV(
+          .sim_gain = rv$mcs$sim_gain,
+          .sim_ER   = rv$mcs$sim_ER,
+          .time     = rv$checked$data$time
+        )
+        rv$mcs$sim_RM   <- sim_rem$sim_RM
+        rv$mcs$sim_REMV <- sim_rem$sim_REMV
+      }
+
       Sys.sleep(0.1)
 
       ## Stats from simulations -------------------------------------------------
@@ -607,9 +644,36 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       rv$mcs$res_ER2 <- rv$mcs$res_ER |>
         dplyr::mutate(period_type = paste0("ER-", .data$period_type))
 
+      ## Removals: levels (RM-), increase in removals (REMV-) and total (ERR-)
+      if (!is.null(rv$mcs$sim_REMV)) {
+        ## REF first, then MON periods (fct_calc_res() sorts them)
+        rv$mcs$res_RM <- fct_calc_res(
+          .data = rv$mcs$sim_RM, .id = .data$period_type, .sim = .data$RM,
+          .ci_alpha = rv$inputs$setup$ci_alpha
+        ) |>
+          dplyr::arrange(match(.data$period_type, unique(rv$mcs$sim_RM$period_type)))
+        rv$mcs$res_REMV <- fct_calc_res(
+          .data = rv$mcs$sim_REMV, .id = .data$period_type, .sim = .data$REMV_sim,
+          .ci_alpha = rv$inputs$setup$ci_alpha
+        )
+        rv$mcs$res_ERR <- fct_calc_res(
+          .data = rv$mcs$sim_REMV, .id = .data$period_type, .sim = .data$ERR_sim,
+          .ci_alpha = rv$inputs$setup$ci_alpha
+        )
+        res_rem <- dplyr::bind_rows(
+          dplyr::mutate(rv$mcs$res_RM,   period_type = paste0("RM-",   .data$period_type)),
+          dplyr::mutate(rv$mcs$res_REMV, period_type = paste0("REMV-", .data$period_type)),
+          dplyr::mutate(rv$mcs$res_ERR,  period_type = paste0("ERR-",  .data$period_type))
+        )
+      } else {
+        rv$mcs$res_RM <- rv$mcs$res_REMV <- rv$mcs$res_ERR <- NULL
+        res_rem <- NULL
+      }
+
       rv$mcs$res_ER3 <- rv$mcs$res_REF |>
         dplyr::bind_rows(rv$mcs$res_MON2) |>
         dplyr::bind_rows(rv$mcs$res_ER2) |>
+        dplyr::bind_rows(res_rem) |>
         dplyr::left_join(rv$checks$ari_res$ER, by = "period_type", suffix = c("", "_ari")) |>
         dplyr::select("period_type", "E_ari", dplyr::everything())
 
@@ -624,7 +688,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       ## No-binding hack for R CMD check
       trans_id <- redd_id <- period_type <- NULL
       E <- E_ari <- E_U_ari <- E_U <- E_cilower <- E_ciupper <- NULL
-      E_year <- ER_sim <- NULL
+      E_year <- ER_sim <- RM <- REMV_sim <- ERR_sim <- NULL
 
       rv$mcs$fp_trans <- fct_forestplot(
         .data      = rv$mcs$res_trans,
@@ -864,12 +928,30 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         res         <- rv$mcs$res_MON |> dplyr::filter(.data$period_type == input_short)
         value       <- rlang::quo(E)
         value_type  <- "E"
-      } else if (stringr::str_detect(input$res_select_ER_hist, "ER-")) {
-        input_short <- stringr::str_remove(input$res_select_ER_hist, "ER-")
+      } else if (stringr::str_detect(input$res_select_ER_hist, "^ER-")) {
+        input_short <- stringr::str_remove(input$res_select_ER_hist, "^ER-")
         sims        <- rv$mcs$sim_ER |> dplyr::filter(.data$period_type == input_short)
         res         <- rv$mcs$res_ER |> dplyr::filter(.data$period_type == input_short)
         value       <- rlang::quo(ER_sim)
         value_type  <- "ER"
+      } else if (stringr::str_detect(input$res_select_ER_hist, "^RM-")) {
+        input_short <- stringr::str_remove(input$res_select_ER_hist, "^RM-")
+        sims        <- rv$mcs$sim_RM |> dplyr::filter(.data$period_type == input_short)
+        res         <- rv$mcs$res_RM |> dplyr::filter(.data$period_type == input_short)
+        value       <- rlang::quo(RM)
+        value_type  <- "R"
+      } else if (stringr::str_detect(input$res_select_ER_hist, "^REMV-")) {
+        input_short <- stringr::str_remove(input$res_select_ER_hist, "^REMV-")
+        sims        <- rv$mcs$sim_REMV |> dplyr::filter(.data$period_type == input_short)
+        res         <- rv$mcs$res_REMV |> dplyr::filter(.data$period_type == input_short)
+        value       <- rlang::quo(REMV_sim)
+        value_type  <- "REMV"
+      } else if (stringr::str_detect(input$res_select_ER_hist, "^ERR-")) {
+        input_short <- stringr::str_remove(input$res_select_ER_hist, "^ERR-")
+        sims        <- rv$mcs$sim_REMV |> dplyr::filter(.data$period_type == input_short)
+        res         <- rv$mcs$res_ERR |> dplyr::filter(.data$period_type == input_short)
+        value       <- rlang::quo(ERR_sim)
+        value_type  <- "ERR"
       }
 
       fct_histogram(

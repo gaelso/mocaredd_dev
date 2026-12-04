@@ -10,7 +10,9 @@
 #' @param .res aggregated results of a simulation. Output of fct_calc_res()
 #' @param .id ID column of .data and .res inputs.
 #' @param .value simulated values column in .data.
-#' @param .value_type "E" or "ER" if .data represents emissions or emission reductions respectively.
+#' @param .value_type "E" (emissions), "ER" (emission reductions), "R" (removals),
+#'                    "REMV" (increase in removals) or "ERR" (emission reductions
+#'                    and removals, ER + REMV).
 #' @param ... filter query, passed to [dplyr::filter()].
 #'
 #' @return a ggplot or a named list of ggplots
@@ -55,6 +57,15 @@ fct_histogram <- function(.data, .res, .id, .value, .value_type, ...){
     } else if (.value_type == "E") {
       cols <- c("pink", "pink3", "hotpink")
       subt <- paste0("Emissions for: ", x, " (tCO2e/year)")
+    } else if (.value_type == "R") {
+      cols <- c("lightblue1", "lightskyblue3", "steelblue")
+      subt <- paste0("Removals for: ", x, " (tCO2e/year)")
+    } else if (.value_type == "REMV") {
+      cols <- c("lightblue1", "lightskyblue3", "steelblue")
+      subt <- paste0("Increase in removals (REMV) for: ", x, " (tCO2e/year)")
+    } else if (.value_type == "ERR") {
+      cols <- c("thistle1", "thistle3", "slateblue")
+      subt <- paste0("Emission reductions and removals (ER + REMV) for: ", x, " (tCO2e/year)")
     }
 
 

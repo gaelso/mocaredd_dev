@@ -18,6 +18,17 @@ the order used for the land use change matrices. When the tab is present, the
 checks also verify that it has the lu_name column, that land uses are unique
 and that every land use of area (lu_initial, lu_final) and
 carbon (c_lu) is in the list.
+In template v2, losses can be in tab area or area-loss. The optional
+tab area-gain lists areas of gain (one row per gain, e.g. per sample plot),
+with columns gain_period, lu_initial, lu_final,
+trans_area, trans_se, trans_pdf and the optional
+gain_no (ID), years_partial_growth and trans_pdf_a/b/c.
+The optional setup columns gain_method (default &quot;deltaC&quot;),
+growth_period (default 20 years) and legacy_growth (default
+TRUE: gains of years outside REF and MON keep growing in REF and MON;
+FALSE: they are not used) set how removals are calculated.
+Gains are only used when all time periods are annual (year_start ==
+year_end): otherwise the tab is ignored, with a message.
 Each check emits a message(), so results can be captured outside the function with
 withCallingHandlers(message = ...) and displayed in a console-style UI
 element. A shinyWidgets progress bar is advanced after each of the
@@ -40,6 +51,17 @@ the order used for the land use change matrices. When the tab is present, the
 checks also verify that it has the lu_name column, that land uses are unique
 and that every land use of area (lu_initial, lu_final) and
 carbon (c_lu) is in the list.
+In template v2, losses can be in tab area or area-loss. The optional
+tab area-gain lists areas of gain (one row per gain, e.g. per sample plot),
+with columns gain_period, lu_initial, lu_final,
+trans_area, trans_se, trans_pdf and the optional
+gain_no (ID), years_partial_growth and trans_pdf_a/b/c.
+The optional setup columns gain_method (default &quot;deltaC&quot;),
+growth_period (default 20 years) and legacy_growth (default
+TRUE: gains of years outside REF and MON keep growing in REF and MON;
+FALSE: they are not used) set how removals are calculated.
+Gains are only used when all time periods are annual (year_start ==
+year_end): otherwise the tab is ignored, with a message.
 Each check emits a message(), so results can be captured outside the function with
 withCallingHandlers(message = ...) and displayed in a console-style UI
 element. A shinyWidgets progress bar is advanced after each of the
@@ -97,6 +119,17 @@ the order used for the land use change matrices. When the tab is present, the
 checks also verify that it has the <code>lu_name</code> column, that land uses are unique
 and that every land use of <code>area</code> (<code>lu_initial</code>, <code>lu_final</code>) and
 <code>carbon</code> (<code>c_lu</code>) is in the list.</p>
+<p>In template v2, losses can be in tab <code>area</code> or <code>area-loss</code>. The optional
+tab <code>area-gain</code> lists areas of gain (one row per gain, e.g. per sample plot),
+with columns <code>gain_period</code>, <code>lu_initial</code>, <code>lu_final</code>,
+<code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code> and the optional
+<code>gain_no</code> (ID), <code>years_partial_growth</code> and <code>trans_pdf_a/b/c</code>.
+The optional <code>setup</code> columns <code>gain_method</code> (default <code>"deltaC"</code>),
+<code>growth_period</code> (default 20 years) and <code>legacy_growth</code> (default
+<code>TRUE</code>: gains of years outside REF and MON keep growing in REF and MON;
+<code>FALSE</code>: they are not used) set how removals are calculated.
+Gains are only used when all time periods are annual (<code>year_start ==
+year_end</code>): otherwise the tab is ignored, with a message.</p>
 <p>Each check emits a <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>, so results can be captured outside the function with
 <code>withCallingHandlers(message = ...)</code> and displayed in a console-style UI
 element. A <code>shinyWidgets</code> progress bar is advanced after each of the
@@ -144,7 +177,7 @@ make checks more visible in the console.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A list with three elements:</p><dl><dt><code>all_ok</code></dt>
+    <p>A list with four elements:</p><dl><dt><code>all_ok</code></dt>
 <dd><p>Logical. <code>TRUE</code> only if every check passed.</p></dd>
 
 <dt><code>template_version</code></dt>
@@ -157,7 +190,14 @@ unit and carbon fraction.</p></dd>
 <dd><p>Named list with elements <code>setup</code>, <code>time</code>, <code>area</code>,
 <code>carbon</code> (the four loaded tables as tibbles) and <code>landuse</code>
 (<code>NULL</code> if the optional tab is absent, else a tibble with
-<code>lu_name</code>, <code>lu_id</code> and <code>lu_order</code>).</p></dd>
+<code>lu_name</code>, <code>lu_id</code> and <code>lu_order</code>) and <code>gain</code>
+(<code>NULL</code> if there is no <code>area-gain</code> tab or time periods are
+not annual, else the gains with <code>lu_initial_id</code>,
+<code>lu_final_id</code> and <code>gain_id</code>).</p></dd>
+
+<dt><code>sheets</code></dt>
+<dd><p>List with the tab names used: <code>area</code> (e.g.
+<code>"area-loss"</code>) and <code>gain</code> (<code>NA</code> if gains are not used).</p></dd>
 
 
 </dl><p>The function throws an error (via <code><a href="https://rdrr.io/r/base/stop.html" class="external-link">stop()</a></code>) only for unrecoverable failures

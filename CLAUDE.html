@@ -132,6 +132,8 @@
 <td>Unit tests.</td>
 </tr><tr><td><code>tests/running-core-functions.R</code></td>
 <td>Interactive script that runs the whole calculation chain outside Shiny, the same way the server does. Start here to debug.</td>
+</tr><tr><td><code>tests/running-removals.R</code></td>
+<td>Same for removals from gains: <code>Rscript tests/running-removals.R [workbook]</code> saves numbers, tables and figures to <code>tests/workbooks/removals/</code>. Fills empty gain areas with placeholders in a temp copy.</td>
 </tr><tr><td><code>tests/workbooks/</code></td>
 <td>Local user workbooks for testing (<strong>gitignored</strong>, may hold country data).</td>
 </tr><tr><td>
@@ -152,7 +154,10 @@
        │    ├─ fct_combine_mcs_P(.period_type = "REF" / "MON")   aggregate to reference / monitoring levels
        │    └─ fct_combine_mcs_ER()                              emission reductions per MON period
        │         └─ fct_calc_res()   median, CI, U% from simulations → fct_forestplot(), fct_histogram()
-       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado()
+       │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"))   removals from gains (optional, annual periods)
+       │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, ERR = ER + REMV
+       ├─ fct_gain_growth()        areas of gain growing per year and transition (used by mean2 and mcs_R)
+       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals yet)
        └─ fct_make_XL()            Excel export with live formulas (Approach 1 formulas follow fct_arithmetic_mean3())</code></pre>
 <ul><li>
 <strong>Carbon stock formulas</strong> come from <code><a href="reference/fct_make_formula2.html">fct_make_formula2()</a></code> (value) and <code><a href="reference/fct_make_formula_U.html">fct_make_formula_U()</a></code> (Approach 1 uncertainty), e.g. <code>AGB * (1 + RS) * CF + DW</code>. They are strings evaluated with <code>eval(parse())</code> for each simulation.</li>
@@ -166,21 +171,24 @@
 </tr></thead><tbody><tr><td>
 <code>setup</code> / <code>user_inputs</code>
 </td>
-<td>One row: <code>n_iter</code>, <code>dg_ext</code>, <code>dg_pool</code>, <code>ad_annual</code>, <code>conf_level</code>, <code>digits</code>, <code>ran_seed</code>, <code>trunc_pdf</code> (+ <code>c_unit</code>, <code>c_fraction</code> in v1).</td>
+<td>One row: <code>n_iter</code>, <code>dg_ext</code>, <code>dg_pool</code>, <code>ad_annual</code>, <code>conf_level</code>, <code>digits</code>, <code>ran_seed</code>, <code>trunc_pdf</code> (+ <code>c_unit</code>, <code>c_fraction</code> in v1; + optional <code>gain_method</code> (<code>deltaC</code>), <code>growth_period</code> (default 20), <code>legacy_growth</code> (default TRUE) in v2).</td>
 </tr><tr><td>
 <code>time</code> / <code>time_periods</code>
 </td>
 <td>
 <code>period_no</code>, <code>year_start</code>, <code>year_end</code>, <code>period_type</code> (<code>REF</code>, <code>REF1</code>…, <code>MON</code>, <code>MON1</code>…; empty = period not used in REF/MON).</td>
 </tr><tr><td>
-<code>area</code> / <code>AD_lu_transitions</code>
+<code>area</code> or <code>area-loss</code> / <code>AD_lu_transitions</code>
 </td>
 <td>One row per transition: <code>trans_period</code>, <code>lu_initial</code>, <code>lu_final</code>, <code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code>, <code>redd_activity</code> (<code>DF</code>, <code>DG</code>, <code>EN</code>, <code>EN_AF</code>, <code>EN_RE</code>).</td>
+</tr><tr><td>
+<code>area-gain</code> (v2, optional)</td>
+<td>One row per area of gain (e.g. sample plot): <code>gain_period</code>, <code>lu_initial</code>, <code>lu_final</code>, <code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code>, optional <code>gain_no</code>, <code>years_partial_growth</code>. Used only when all periods are annual (<code>year_start == year_end</code>), else ignored with a message.</td>
 </tr><tr><td>
 <code>carbon</code> / <code>c_stocks</code>
 </td>
 <td>One row per land use × element: <code>c_period</code> (<code>ALL</code> or a period), <code>c_lu</code>, <code>c_element</code> (<code>AGB</code>, <code>BGB</code>, <code>DW</code>, <code>LI</code>, <code>SOC</code>, <code>ALL</code>, <code>RS</code>, <code>CF</code>, <code>DG_ratio</code>), <code>c_unit</code> (<code>DM</code>, <code>C</code>, <code>ratio</code>), <code>c_value</code>, <code>c_se</code>, <code>c_pdf</code>.</td>
-</tr></tbody></table><p>Key rules: - <strong>v2 IDs are built from labels</strong> with <code>label2id()</code> (lower case, spaces → <code>_</code>, “forest” removed). Area ID = <code>period*lu_initial*lu_final</code>. Carbon ID = <code>[period*]lu*element</code>. - <strong>Degradation</strong> has two methods: - <strong>C stock difference</strong> between the intact and degraded land uses. <code>dg_ext</code> may be empty. - <strong><code>DG_ratio</code> rows</strong>: <code>dg_ext</code> (e.g. <code>"degraded"</code>) is removed from a degraded land use’s name to find its intact land use, and <code>dg_pool</code> sets which pools the ratio applies to. - Code that strips <code>dg_ext</code> must handle <code>NA</code> (stringr fails when the pattern is <code>NA</code>). - <code>CF</code> (carbon fraction) is one global <code>carbon</code> row in v2. It’s required when any element is in <code>DM</code>. - <code>ad_annual</code>: is activity data already annual (TRUE), or a total over the period?</p>
+</tr></tbody></table><p>Key rules: - <strong>v2 IDs are built from labels</strong> with <code>label2id()</code> (lower case, spaces → <code>_</code>, “forest” removed). Area ID = <code>period*lu_initial*lu_final</code>. Carbon ID = <code>[period*]lu*element</code>. - <strong>Degradation</strong> has two methods: - <strong>C stock difference</strong> between the intact and degraded land uses. <code>dg_ext</code> may be empty. - <strong><code>DG_ratio</code> rows</strong>: <code>dg_ext</code> (e.g. <code>"degraded"</code>) is removed from a degraded land use’s name to find its intact land use, and <code>dg_pool</code> sets which pools the ratio applies to. - Code that strips <code>dg_ext</code> must handle <code>NA</code> (stringr fails when the pattern is <code>NA</code>). - <code>CF</code> (carbon fraction) is one global <code>carbon</code> row in v2. It’s required when any element is in <code>DM</code>. - <code>ad_annual</code>: is activity data already annual (TRUE), or a total over the period? - <strong>Removals from gains</strong> (annual periods only): - An area gained in year y grows from y to y + growth_period − 1, or for <code>years_partial_growth</code> years (capped at growth_period) if it was converted again. Empty or 0 = full growth (Excel shows empty cells as 0). - <code>setup$legacy_growth</code> (optional, default TRUE): gains of years with an empty <code>period_type</code> keep growing in REF and MON years. FALSE: they’re dropped. - Each year, the areas of the same transition are summed (SE = √Σ SE²). - RF = (C_final − C_initial) / growth_period × 44/12. Removals are positive. - RM levels are the mean of a period’s years. REMV = RM_MON − RM_REF, and ERR = ER + REMV. - Result rows <code>RM-&lt;type&gt;</code>, <code>REMV-&lt;MON&gt;</code>, <code>ERR-&lt;MON&gt;</code> are added to <code>ari_res$ER</code>, the insight table and <code>res_ER3</code>. - No Approach 1 uncertainty for removals (NA). The MCS reuse the emission carbon stock simulations, so ER and REMV stay correlated. - Not yet in <code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code> or <code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code>.</p>
 </div>
 <div class="section level3">
 <h3 id="input-checks-fct_checkinput">Input checks (<code>fct_checkinput()</code>)<a class="anchor" aria-label="anchor" href="#input-checks-fct_checkinput"></a></h3>

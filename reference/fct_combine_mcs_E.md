@@ -21,7 +21,10 @@ fct_combine_mcs_E(.checked_data)
 ## Value
 
 A data frame with Monte Carlo simulations of CO2 emissions for each land
-use transition, REDD+ activity or emission reductions level.
+use transition, REDD+ activity or emission reductions level. Its
+attribute `"sims_C"` has the carbon stock simulations of every land use
+(`lu_id`, `sim_no`, `c_stock`), used for removals by
+[`fct_combine_mcs_R()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_R.md).
 
 ## Examples
 

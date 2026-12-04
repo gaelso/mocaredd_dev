@@ -21,6 +21,12 @@
   emission reductions
 - [`fct_combine_mcs_P()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_P.md)
   : Combine MCS of emissions to a defined time period
+- [`fct_combine_mcs_R()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_R.md)
+  : Generate and propagate Monte Carlo Simulations of removals from
+  gains
+- [`fct_combine_mcs_REMV()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_REMV.md)
+  : Combine MCS of removals into removal levels, increase in removals
+  and total
 - [`fct_cstock_formula2()`](https://openforis.github.io/mocaredd/reference/fct_cstock_formula2.md)
   : Carbon stock formulas and IPCC Approach 1 uncertainty per land use
 - [`fct_forestplot()`](https://openforis.github.io/mocaredd/reference/fct_forestplot.md)
@@ -29,6 +35,8 @@
   : Export a forest plot table to Excel
 - [`fct_forestplot_gg()`](https://openforis.github.io/mocaredd/reference/fct_forestplot_gg.md)
   : Make a forest plot table as one image (ggplot)
+- [`fct_gain_growth()`](https://openforis.github.io/mocaredd/reference/fct_gain_growth.md)
+  : Growth schedule of the areas of gain, per year
 - [`fct_histogram()`](https://openforis.github.io/mocaredd/reference/fct_histogram.md)
   : Generate histogram to show the simulations at any stage.
 - [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md)

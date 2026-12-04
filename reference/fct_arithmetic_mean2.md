@@ -38,10 +38,25 @@ fct_arithmetic_mean2(.checked_data)
 A list with elements `ER` (reference / monitoring levels and emission
 reductions with mean, se, U\\ (per time period, with uncertainty),
 `emissions_trans` (mean emissions per land use transition, `E` as the
-activity data and `E_year` per year), `gg_emissions` (figure with
-emissions as lines with confidence interval areas, and emission
-reductions as points with error bars) and `emissions_table` (a tidy
-tibble ready to be turned into a gt table by the app).
+activity data and `E_year` per year), `removals` and `removals_trans`
+(`NULL` without gains: removals `R` per year and per year and land use
+transition, see Removals), `gg_emissions` (figure with emissions as
+lines with confidence interval areas, and emission reductions as points
+with error bars) and `emissions_table` (a tidy tibble ready to be turned
+into a gt table by the app).
+
+## Removals
+
+When the input has an `area-gain` tab and annual time periods, removals
+are added (see
+[`fct_gain_growth()`](https://openforis.github.io/mocaredd/reference/fct_gain_growth.md)):
+removal factor \\RF = (C\_{final} - C\_{initial}) / growth\\period
+\times 44/12\\, removals per year \\R = \sum A \times RF\\, removal
+levels (mean of the years of a REF or MON period, rows
+`RM-<period type>`), increase in removals \\REMV = RM\_{MON} -
+RM\_{REF}\\ (rows `REMV-<MON>`) and total \\ER + REMV\\ (rows
+`ERR-<MON>`). Removals are positive values. Their Approach 1 uncertainty
+is not calculated (empty se and U\\
 
 ## Examples
 

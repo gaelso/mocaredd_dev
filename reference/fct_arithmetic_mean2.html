@@ -98,11 +98,26 @@ and <code>carbon</code> tables.</p></dd>
 reductions with mean, se, U\<!-- % and confidence bounds), \code{emissions} -->
 (per time period, with uncertainty), <code>emissions_trans</code> (mean
 emissions per land use transition, <code>E</code> as the activity data and
-<code>E_year</code> per year), <code>gg_emissions</code> (figure with
+<code>E_year</code> per year), <code>removals</code> and <code>removals_trans</code>
+(<code>NULL</code> without gains: removals <code>R</code> per year and per year and
+land use transition, see Removals), <code>gg_emissions</code> (figure with
 emissions as lines with confidence interval areas, and emission
 reductions as points with error bars) and
 <code>emissions_table</code> (a tidy tibble ready to
 be turned into a gt table by the app).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="removals">Removals<a class="anchor" aria-label="anchor" href="#removals"></a></h2>
+
+
+<p>When the input has an <code>area-gain</code> tab and annual time periods, removals
+are added (see <code><a href="fct_gain_growth.html">fct_gain_growth()</a></code>): removal factor
+\(RF = (C_{final} - C_{initial}) / growth\_period \times 44/12\), removals per
+year \(R = \sum A \times RF\), removal levels (mean of the years of a REF or
+MON period, rows <code>RM-&lt;period type&gt;</code>), increase in removals
+\(REMV = RM_{MON} - RM_{REF}\) (rows <code>REMV-&lt;MON&gt;</code>) and total
+\(ER + REMV\) (rows <code>ERR-&lt;MON&gt;</code>). Removals are positive values. Their
+Approach 1 uncertainty is not calculated (empty se and U\<!-- %). --></p>
     </div>
 
     <div class="section level2">

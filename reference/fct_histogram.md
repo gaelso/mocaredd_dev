@@ -32,8 +32,9 @@ fct_histogram(.data, .res, .id, .value, .value_type, ...)
 
 - .value_type:
 
-  "E" or "ER" if .data represents emissions or emission reductions
-  respectively.
+  "E" (emissions), "ER" (emission reductions), "R" (removals), "REMV"
+  (increase in removals) or "ERR" (emission reductions and removals,
+  ER + REMV).
 
 - ...:
 

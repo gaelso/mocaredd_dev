@@ -26,6 +26,18 @@ present, the checks also verify that it has the `lu_name` column, that
 land uses are unique and that every land use of `area` (`lu_initial`,
 `lu_final`) and `carbon` (`c_lu`) is in the list.
 
+In template v2, losses can be in tab `area` or `area-loss`. The optional
+tab `area-gain` lists areas of gain (one row per gain, e.g. per sample
+plot), with columns `gain_period`, `lu_initial`, `lu_final`,
+`trans_area`, `trans_se`, `trans_pdf` and the optional `gain_no` (ID),
+`years_partial_growth` and `trans_pdf_a/b/c`. The optional `setup`
+columns `gain_method` (default `"deltaC"`), `growth_period` (default 20
+years) and `legacy_growth` (default `TRUE`: gains of years outside REF
+and MON keep growing in REF and MON; `FALSE`: they are not used) set how
+removals are calculated. Gains are only used when all time periods are
+annual (`year_start == year_end`): otherwise the tab is ignored, with a
+message.
+
 Each check emits a [`message()`](https://rdrr.io/r/base/message.html),
 so results can be captured outside the function with
 `withCallingHandlers(message = ...)` and displayed in a console-style UI
@@ -74,7 +86,7 @@ fct_checkinput(
 
 ## Value
 
-A list with three elements:
+A list with four elements:
 
 - `all_ok`:
 
@@ -91,7 +103,15 @@ A list with three elements:
 
   Named list with elements `setup`, `time`, `area`, `carbon` (the four
   loaded tables as tibbles) and `landuse` (`NULL` if the optional tab is
-  absent, else a tibble with `lu_name`, `lu_id` and `lu_order`).
+  absent, else a tibble with `lu_name`, `lu_id` and `lu_order`) and
+  `gain` (`NULL` if there is no `area-gain` tab or time periods are not
+  annual, else the gains with `lu_initial_id`, `lu_final_id` and
+  `gain_id`).
+
+- `sheets`:
+
+  List with the tab names used: `area` (e.g. `"area-loss"`) and `gain`
+  (`NA` if gains are not used).
 
 The function throws an error (via
 [`stop()`](https://rdrr.io/r/base/stop.html)) only for unrecoverable

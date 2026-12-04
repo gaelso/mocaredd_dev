@@ -320,3 +320,115 @@ Rscript -e 'pkgload::load_all(".", quiet = TRUE); r <- fct_checkinput(.path = "i
 - [`fct_make_mcs()`](https://openforis.github.io/mocaredd/reference/fct_make_mcs.md)
   supports `normal` (optionally truncated at 0 with `trunc_pdf`) and
   `beta`. Other PDFs aren’t implemented yet.
+
+------------------------------------------------------------------------
+
+## 7. Future implementation: partial loss of gains (not implemented yet)
+
+Some countries (e.g. the Kenya FRL workbook in `data-raw/`) record
+losses of forest that was **gained recently** (plantation on cropland,
+natural regrowth, canopy class increase), then cut or degraded. Such a
+plot never reached the full carbon stock of its land use, so only the
+carbon accumulated since the gain is lost. A first version was built and
+reverted; follow this design when the work is picked up again.
+
+### Inputs (template v2 only, all optional)
+
+| Tab | Column | Content |
+|----|----|----|
+| `setup` | `DF_in_AF` | `TRUE` turns partial loss on. May be typed as text `"TRUE"`: convert. |
+| `setup` | `growth_period` | Years to reach the full stock of the gained land use (e.g. 20). Required, \> 0, when partial loss is used. |
+| `area` | `plot_id` | Sample plot of the loss. Empty = normal loss. |
+| `area` | `years_growth` | Years between the gain and the loss. Required, \>= 0, when `plot_id` is filled. |
+| `gain` (new tab) | `plot_id`, `lu_initial`, `lu_final` | One row per gain of a sample plot. Other columns (`year_start`, `year_end`, `gain_area`…) are ignored here. |
+
+Activity data stay in `area` (`trans_area`, `trans_se`): `gain` only
+gives the land use before the gain. Partial loss applies to **any**
+linked row (DF and DG).
+
+### Method
+
+1.  **Link** each `area` row with a `plot_id` to the `gain` row with the
+    same `plot_id` **and** `gain$lu_final == area$lu_initial` (compare
+    IDs with `label2id()`). A plot can have several successive gains
+    (open → moderate → dense), so plot ID alone is not unique. Exactly
+    one match is required.
+2.  **Land use before the gain** = `label2id(gain$lu_initial)` of the
+    match. It must have carbon stocks.
+3.  **Share of the gain lost**:
+    `pl_ratio = min(years_growth, growth_period) / growth_period`.
+4.  **Emission factor** (growth only, as decided by the maintainer):
+    `EF = pl_ratio * (C_initial - C_before) * 44/12`,
+    i.e. `years_growth` times the growth rate
+    `(C_initial - C_before) / growth_period`. `lu_final` is not used.
+5.  **Uncertainty**: `C_initial` and `C_before` are model inputs like
+    any carbon stock, `pl_ratio` is a constant.
+    - Approach 1
+      ([`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md),
+      Excel export): `dC_se = pl_ratio * sqrt(C_i_se^2 + C_b_se^2)`.
+    - Delta method
+      ([`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
+      [`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md)):
+      use `C_of(lu_before)` in the transition function, the jacobian
+      handles shared stocks.
+    - Monte Carlo
+      ([`fct_combine_mcs_E()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_E.md)):
+      join the **same simulated** `c_stock` of the land use before the
+      gain (`c_stock_b`), so correlations with other transitions using
+      that land use are kept.
+
+### Where to change the code
+
+- [`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md):
+  - Read the optional `gain` tab (like `landuse`), add `gain` to
+    `table_labels` and to the returned `data`.
+  - Column and type checks only for the optional columns that are
+    present (`plot_id`: text or whole number, convert to text with
+    [`format()`](https://rdrr.io/r/base/format.html), not
+    [`as.integer()`](https://rdrr.io/r/base/integer.html), which fails
+    above 2^31).
+  - `trans_id` gets `*<plot_id>` on linked rows: the Kenya file has
+    several rows with the same period and land uses that only differ by
+    plot.
+  - Step 7 cross checks, each locating the first problem cell (missing /
+    ambiguous link, land use before gain empty or without carbon, empty
+    `years_growth`, `growth_period` \<= 0).
+  - Add `area$lu_before_id` and `area$pl_ratio` (NA when not a partial
+    loss) so the calculation functions only read these two columns.
+- [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
+  [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md),
+  [`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md),
+  [`fct_combine_mcs_E()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_E.md):
+  switch the stock difference on `!is.na(pl_ratio)`. Default the two
+  columns to NA when absent so older checked objects still work.
+- [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md):
+  partial loss EFs depend on the row, not only on the land use pair. Key
+  them `PL*<lu_initial>*<lu_before>*<pl_ratio>`, add columns
+  `lu_before_id`, `C_b`, `C_b_se`, `years_growth` (link to the `area`
+  cell) and
+  `pl_ratio = MIN(years_growth, growth_period) / growth_period` (link to
+  `setup`). `sims_lu()` must also look in `c_stock_b` for land uses only
+  found before a gain.
+
+### Tests and pitfalls
+
+- Build a synthetic workbook from `mocaredd-templatev2-simple.xlsx` in a
+  testthat helper (add the setup / area columns and a `gain` tab with
+  `openxlsx2`). Never put country data in tests. Useful checks: a row
+  going back to its land use before the gain has
+  `E_partial = pl_ratio * E_full`; `years_growth > growth_period` gives
+  the full loss; MC means match Approach 1; the 4 `inst/extdata`
+  workbooks give identical results before and after.
+- Kenya workbook state when this was studied: the partial-loss rows had
+  `trans_area = 0`, `area$years_growth` matched gain
+  `year_end - year_start` for only 2 of 19 rows, `DF_in_AF` was typed as
+  text, and the `setup` tab had trailing empty rows (readxl reads them
+  as NA rows and the “exactly one row” check fails; openxlsx2 reads them
+  as blank text in
+  [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md)’s
+  `xl_map_table()`).
+- [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md)
+  / the Excel export treat transitions as independent, so their SEs
+  differ from
+  [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
+  (this predates partial loss).

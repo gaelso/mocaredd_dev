@@ -3,7 +3,9 @@ test_that("means match fct_arithmetic_mean2() on the extdata templates", {
     checked <- fct_checkinput(.path = system.file("extdata", f, package = "mocaredd"))
     r2 <- fct_arithmetic_mean2(checked)
     r3 <- fct_arithmetic_mean3(checked)
-    expect_equal(r3$ER$E, r2$ER$E[match(r3$ER$period_type, r2$ER$period_type)])
+    ## fct_arithmetic_mean2() rounds at setup$digits after each operation,
+    ## fct_arithmetic_mean3() does not: means agree within the rounding
+    expect_equal(r3$ER$E, r2$ER$E[match(r3$ER$period_type, r2$ER$period_type)], tolerance = 1e-4)
   }
 })
 

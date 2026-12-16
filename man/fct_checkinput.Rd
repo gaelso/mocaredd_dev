@@ -41,9 +41,16 @@ unit and carbon fraction.}
 \code{lu_name}, \code{lu_id} and \code{lu_order}) and \code{gain}
 (\code{NULL} if there is no \code{area-gain} tab or time periods are
 not annual, else the gains with \code{lu_initial_id},
-\code{lu_final_id} and \code{gain_id}).}
+\code{lu_final_id} and \code{gain_id}) and \code{partial}
+(\code{NULL} if there is no \code{area-partial} tab or time periods are
+not annual, else the partial gains with \code{lu_initial_id},
+\code{lu_gain_id}, \code{lu_final_id}, \code{partial_id},
+\code{gain_year}, \code{n_growth} (years of growth, capped at
+\code{growth_period}), \code{loss_year} and \code{loss_period}
+(\code{NA} when the loss is after the last year)).}
 \item{\code{sheets}}{List with the tab names used: \code{area} (e.g.
-\code{"area-loss"}) and \code{gain} (\code{NA} if gains are not used).}
+\code{"area-loss"}), \code{gain} and \code{partial} (\code{NA} if not
+used).}
 }
 The function throws an error (via \code{stop()}) only for unrecoverable failures
 (unreadable file, missing sheets). All check outcomes are reported via \code{message()}.
@@ -75,13 +82,23 @@ In template v2, losses can be in tab \code{area} or \code{area-loss}. The option
 tab \code{area-gain} lists areas of gain (one row per gain, e.g. per sample plot),
 with columns \code{gain_period}, \code{lu_initial}, \code{lu_final},
 \code{trans_area}, \code{trans_se}, \code{trans_pdf} and the optional
-\code{gain_no} (ID), \code{years_partial_growth} and \code{trans_pdf_a/b/c}.
+\code{gain_no} (ID), \code{redd_activity} (a label, e.g. \code{E-FF}) and
+\code{trans_pdf_a/b/c}. These gains are not converted again within the time
+periods. The optional tab \code{area-partial} lists areas of partial gain: areas
+gained then lost before reaching the carbon stock of the gained land use, with
+columns \code{partial_period} (year of gain), \code{lu_initial}, \code{lu_gain}
+(land use the gain is growing towards), \code{lu_final} (land use after the
+loss), \code{partial_years_growth} (years of growth before the loss),
+\code{partial_area}, \code{partial_se}, \code{partial_pdf} and the optional
+\code{partial_no} (ID) and \code{partial_pdf_a/b/c}. The loss happens in year
+\code{partial_period + partial_years_growth}.
 The optional \code{setup} columns \code{gain_method} (default \code{"deltaC"}),
 \code{growth_period} (default 20 years) and \code{legacy_growth} (default
 \code{TRUE}: gains of years outside REF and MON keep growing in REF and MON;
 \code{FALSE}: they are not used) set how removals are calculated.
-Gains are only used when all time periods are annual (\code{year_start ==
-year_end}): otherwise the tab is ignored, with a message.
+Gains and partial gains are only used when all time periods are annual
+(\code{year_start == year_end}): otherwise the tabs are ignored, with a message.
+With annual periods, a year with an empty \code{period_type} may have no loss.
 
 Each check emits a \code{message()}, so results can be captured outside the function with
 \code{withCallingHandlers(message = ...)} and displayed in a console-style UI

@@ -8,8 +8,9 @@ fct_gain_growth(.checked_data, .aggregate = TRUE)
 }
 \arguments{
 \item{.checked_data}{The list returned by \code{fct_checkinput()}. Gains are read
-from \code{.checked_data$data$gain} (\code{NULL} when there are no
-gains or time periods are not annual).}
+from \code{.checked_data$data$gain} and
+\code{.checked_data$data$partial} (\code{NULL} when the tab is absent
+or time periods are not annual).}
 
 \item{.aggregate}{If \code{TRUE} (default), one row per year and land use
 transition. If \code{FALSE}, one row per area of gain and year of
@@ -18,26 +19,30 @@ growth (used by \code{fct_combine_mcs_R()}).}
 \value{
 \code{NULL} if there are no gains, else a tibble with the time period
 (\code{time_period}, \code{year}, \code{period_type}), the land use
-transition (\code{gain_pair}, \code{lu_initial_id}, \code{lu_final_id})
-and, when aggregated, the area growing that year (\code{A}, ha), its
-standard error (\code{A_se}) and the number of areas of gain summed
-(\code{n_gain}).
+transition (\code{gain_pair}, \code{lu_initial_id}, \code{lu_final_id}:
+the gained land use) and, when aggregated, the area growing that year
+(\code{A}, ha), its standard error (\code{A_se}) and the number of areas
+of gain summed (\code{n_gain}). When not aggregated, each area of gain
+keeps its ID (\code{gain_id}), \code{source} (\code{"gain"} or
+\code{"partial"}), \code{activity} label, area and standard error.
 }
 \description{
-Areas of gain (optional \code{area-gain} tab of the template) keep growing for
-several years after the gain. For each year of the time periods, this function
-finds the areas still growing and sums them per land use transition (same
-initial and final land use).
+Areas of gain (optional \code{area-gain} and \code{area-partial} tabs of the
+template) keep growing for several years after the gain. For each year of the
+time periods, this function finds the areas still growing and sums them per land
+use transition (same initial and gained land use).
 
 Rules:
 \enumerate{
-\item An area gained in year \eqn{y} grows from \eqn{y} to
+\item An area of \code{area-gain} gained in year \eqn{y} grows from \eqn{y} to
 \eqn{y + growth\_period - 1} (\code{setup$growth_period}, default 20
 years).
-\item If \code{years_partial_growth} is filled and not 0 (the area was converted again
-after the gain), growth stops after that number of years: the area grows
-from \eqn{y} to \eqn{y + years\_partial\_growth - 1}, capped at
-\code{growth_period} years. Empty or 0 means full growth.
+\item An area of \code{area-partial} (gained in year \eqn{y}, then lost) grows
+from \eqn{y} to \eqn{y + partial\_years\_growth - 1}, capped at
+\code{growth_period} years. It is lost in year
+\eqn{y + partial\_years\_growth}: the emissions of the loss are calculated
+with the emissions (\code{fct_arithmetic_mean2()},
+\code{fct_combine_mcs_E()}).
 \item Gains of years outside REF and MON (empty \code{period_type}) keep
 growing in REF and MON years, unless \code{setup$legacy_growth} is
 \code{FALSE}: then they are not used.

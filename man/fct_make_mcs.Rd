@@ -10,7 +10,8 @@ fct_make_mcs(
   .mean = NA,
   .se = NA,
   .params = NULL,
-  .trunc = FALSE
+  .trunc = FALSE,
+  .digits = 3
 )
 }
 \arguments{
@@ -26,6 +27,9 @@ fct_make_mcs(
 
 \item{.trunc}{TRUE or FALSE, should simulations be truncated to allow only values
 above 0 where negative values are impossible}
+
+\item{.digits}{Number of decimals of the simulated values (\code{setup$digits}
+of the template), default 3.}
 }
 \value{
 a vector of N simulation with N, the number of iterations (.n_iter)

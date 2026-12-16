@@ -87,6 +87,41 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
 
     })
 
+    ## 1.1.1 Approach 1 method =================================================
+    ## Row by row (default) or every input counted once. After the checks, the
+    ## arithmetic means are calculated again, and the comparison with the
+    ## simulations is updated.
+    observeEvent(input$ari_input_once, ignoreInit = TRUE, {
+      req(rv$checks$all_ok, rv$checked)
+
+      rv$checks$ari_res <- fct_arithmetic_mean2(
+        .checked_data = rv$checked, .input_once = isTRUE(input$ari_input_once)
+      )
+
+      if (!is.null(rv$mcs$res_ER3)) {
+        ## No-binding hack for R CMD check
+        period_type <- E <- E_ari <- E_U_ari <- E_U <- E_cilower <- E_ciupper <- NULL
+
+        rv$mcs$res_ER3 <- rv$mcs$res_ER3 |>
+          dplyr::select(-dplyr::any_of(c("E_ari", "E_U_ari", "E_se", "E_lower", "E_upper"))) |>
+          dplyr::left_join(rv$checks$ari_res$ER, by = "period_type", suffix = c("", "_ari")) |>
+          dplyr::select("period_type", "E_ari", dplyr::everything())
+
+        rv$mcs$fp_ER <- fct_forestplot(
+          .data       = rv$mcs$res_ER3,
+          .id         = period_type,
+          .value      = E,
+          .value_ari  = E_ari,
+          .uperc_ari  = E_U_ari,
+          .uperc      = E_U,
+          .cilower    = E_cilower,
+          .ciupper    = E_ciupper,
+          .id_colname = i18n$t(.tr$res_fp_time),
+          .conflevel  = rv$inputs$setup$conf_level_txt
+        )
+      }
+    })
+
     ## 1.2 Run checks ==========================================================
     observeEvent(input$btn_run_checks, {
 
@@ -164,7 +199,9 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
 
         ## 1.2.3.1 Build calculation chain -----
         ## Compute arithmetic mean emission reductions
-        rv$checks$ari_res <- fct_arithmetic_mean2(.checked_data = rv$checked)
+        rv$checks$ari_res <- fct_arithmetic_mean2(
+          .checked_data = rv$checked, .input_once = isTRUE(input$ari_input_once)
+        )
 
         ## Update sidebar MCS accordion
         shinyjs::hide("msg_no_check")
@@ -316,6 +353,17 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       paste0(length(nb_redd), " ", i18n$t(.tr$vb_ad_redd), " ", paste(nb_redd, collapse = ", "))
     })
 
+    ## Areas of gain and of partial gain (empty without these tabs)
+    output$vb_nb_gain <- renderText({
+      req(rv$checks$all_ok)
+      n_gain    <- nrow(rv$checked$data$gain)
+      n_partial <- nrow(rv$checked$data$partial)
+      paste(c(
+        if (!is.null(n_gain))    paste0(n_gain, " ", i18n$t(.tr$vb_ad_gain)),
+        if (!is.null(n_partial)) paste0(n_partial, " ", i18n$t(.tr$vb_ad_partial))
+      ), collapse = ", ")
+    })
+
     ## + Carbon stock ----------------------------------------------------------
     output$vb_nb_pools <- renderUI({
       req(rv$checks$all_ok)
@@ -355,9 +403,9 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       ## "Reduction MON1": the key part is translated. Keys with brackets come
       ## first ("Removal increase (REMV)" before "Removals"...).
       grp_keys  <- c("check_tbl_grp_period", "check_tbl_grp_rem", "check_tbl_grp_levels",
-                     "check_tbl_grp_rlevels", "check_tbl_grp_err")
+                     "check_tbl_grp_rlevels", "check_tbl_grp_net", "check_tbl_grp_err")
       item_keys <- c("check_tbl_ref", "check_tbl_remv", "check_tbl_errtot", "check_tbl_rem",
-                     "check_tbl_emi", "check_tbl_red")
+                     "check_tbl_net", "check_tbl_emi", "check_tbl_red")
       tr_item <- function(x) {
         for (k in item_keys) {
           en <- .tr[[k]]
@@ -368,6 +416,8 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         x
       }
       has_rem <- !is.null(rv$checks$ari_res$removals)
+      ## Column PL (losses of partial gains) only with partial gains
+      e_cols  <- intersect(c("DF", "DG", "PL", "total"), names(rv$checks$ari_res$emissions_table))
 
       rv$checks$ari_res$emissions_table |>
         dplyr::mutate(
@@ -378,15 +428,16 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
           item = tr_item(.data$item)
         ) |>
         gt::gt(rowname_col = "item", groupname_col = "grp") |>
-        gt::tab_spanner(label = i18n$t(.tr$check_tbl_spanner), columns = c("DF", "DG", "total")) |>
+        gt::tab_spanner(label = i18n$t(.tr$check_tbl_spanner), columns = dplyr::all_of(e_cols)) |>
         gt::cols_label(
           years = i18n$t(.tr$check_tbl_years), DF = i18n$t(.tr$check_tbl_df), DG = i18n$t(.tr$check_tbl_dg),
           total = i18n$t(.tr$check_tbl_total), U_pct = "U (%)"
         ) |>
-        gt::fmt_number(columns = c("DF", "DG", "total"), decimals = 0, use_seps = TRUE) |>
+        (\(tb) if ("PL" %in% e_cols) gt::cols_label(tb, PL = i18n$t(.tr$check_tbl_pl)) else tb)() |>
+        gt::fmt_number(columns = dplyr::all_of(e_cols), decimals = 0, use_seps = TRUE) |>
         gt::fmt_number(columns = "U_pct", decimals = 1, pattern = "{x}%") |>
         gt::sub_missing(columns = gt::everything(), missing_text = "") |>
-        gt::cols_align(align = "right", columns = c("DF", "DG", "total", "U_pct")) |>
+        gt::cols_align(align = "right", columns = dplyr::all_of(c(e_cols, "U_pct"))) |>
         (\(tb) if (has_rem) gt::tab_source_note(tb, i18n$t(.tr$check_tbl_rem_note)) else tb)()
     })
 
@@ -394,6 +445,48 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
     output$check_arithmetic_gg <- renderPlot({
       req(rv$checks$all_ok, rv$checks$ari_res)
       rv$checks$ari_res$gg_emissions
+    })
+
+    ## 2.2.1 Contributions per year and source (only with gains) ===============
+    ## Emissions of losses and of losses of partial gains, removals of gains
+    ## and of partial gains. The card is hidden without gains.
+    observe({
+      shinyjs::toggle("check_contrib_card", condition = !is.null(rv$checks$ari_res$contributions))
+    })
+
+    output$check_contrib_gg <- renderPlot({
+      req(rv$checks$all_ok, rv$checks$ari_res$gg_contributions)
+      rv$checks$ari_res$gg_contributions
+    })
+
+    output$check_contrib_table <- gt::render_gt({
+      req(rv$checks$all_ok, rv$checks$ari_res$contributions)
+
+      ## Sources are REDD+ activities and labels of the input, except these
+      src_keys <- c("Partial loss" = "check_tbl_pl", "Partial gain" = "check_tbl_pg", "Gain" = "check_tbl_gain")
+      tr_src <- function(x) {
+        purrr::map_chr(x, \(v) if (v %in% names(src_keys)) i18n$t(.tr[[src_keys[[v]]]]) else v)
+      }
+      contrib <- rv$checks$ari_res$contributions
+      net_row <- contrib |>
+        dplyr::summarise(
+          value = sum(dplyr::if_else(.data$flow == "Removals", -.data$value, .data$value)),
+          .by = "year"
+        ) |>
+        dplyr::mutate(flow = i18n$t(.tr$check_tbl_net), source = i18n$t(.tr$check_tbl_total))
+
+      contrib |>
+        dplyr::mutate(
+          flow   = dplyr::if_else(.data$flow == "Removals", i18n$t(.tr$check_tbl_rem), i18n$t(.tr$check_tbl_emi)),
+          source = tr_src(.data$source)
+        ) |>
+        dplyr::select("year", "flow", "source", "value") |>
+        dplyr::bind_rows(net_row) |>
+        dplyr::arrange(.data$year) |>
+        tidyr::pivot_wider(names_from = "year", values_from = "value", values_fill = 0) |>
+        gt::gt(rowname_col = "source", groupname_col = "flow") |>
+        gt::fmt_number(columns = gt::everything(), decimals = 0, use_seps = TRUE) |>
+        gt::cols_align(align = "right", columns = gt::everything())
     })
 
 
@@ -577,14 +670,16 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       rv$mcs$sim_gain <- NULL
       rv$mcs$sim_RM   <- NULL
       rv$mcs$sim_REMV <- NULL
-      if (!is.null(rv$checked$data$gain)) {
+      rv$mcs$sim_NET  <- NULL
+      if (!is.null(rv$checked$data$gain) || !is.null(rv$checked$data$partial)) {
         shinyWidgets::updateProgressBar(
           session = session, id = "prog_res", value = 50,
           title = i18n$t(.tr$res_prog_rem), status = "primary"
         )
         rv$mcs$sim_gain <- fct_combine_mcs_R(
           .checked_data = rv$checked,
-          .sims_C       = attr(rv$mcs$sim_trans, "sims_C")
+          .sims_C       = attr(rv$mcs$sim_trans, "sims_C"),
+          .sims_AP      = attr(rv$mcs$sim_trans, "sims_AP")
         )
         sim_rem <- fct_combine_mcs_REMV(
           .sim_gain = rv$mcs$sim_gain,
@@ -593,6 +688,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         )
         rv$mcs$sim_RM   <- sim_rem$sim_RM
         rv$mcs$sim_REMV <- sim_rem$sim_REMV
+        rv$mcs$sim_NET  <- sim_rem$sim_NET
       }
 
       Sys.sleep(0.1)
@@ -644,7 +740,8 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       rv$mcs$res_ER2 <- rv$mcs$res_ER |>
         dplyr::mutate(period_type = paste0("ER-", .data$period_type))
 
-      ## Removals: levels (RM-), increase in removals (REMV-) and total (ERR-)
+      ## Removals: levels (RM-), increase in removals (REMV-), net emissions
+      ## (NET-) and total (ERR-)
       if (!is.null(rv$mcs$sim_REMV)) {
         ## REF first, then MON periods (fct_calc_res() sorts them)
         rv$mcs$res_RM <- fct_calc_res(
@@ -660,13 +757,19 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
           .data = rv$mcs$sim_REMV, .id = .data$period_type, .sim = .data$ERR_sim,
           .ci_alpha = rv$inputs$setup$ci_alpha
         )
+        rv$mcs$res_NET <- fct_calc_res(
+          .data = rv$mcs$sim_NET, .id = .data$period_type, .sim = .data$NET,
+          .ci_alpha = rv$inputs$setup$ci_alpha
+        ) |>
+          dplyr::arrange(match(.data$period_type, unique(rv$mcs$sim_NET$period_type)))
         res_rem <- dplyr::bind_rows(
           dplyr::mutate(rv$mcs$res_RM,   period_type = paste0("RM-",   .data$period_type)),
           dplyr::mutate(rv$mcs$res_REMV, period_type = paste0("REMV-", .data$period_type)),
+          dplyr::mutate(rv$mcs$res_NET,  period_type = paste0("NET-",  .data$period_type)),
           dplyr::mutate(rv$mcs$res_ERR,  period_type = paste0("ERR-",  .data$period_type))
         )
       } else {
-        rv$mcs$res_RM <- rv$mcs$res_REMV <- rv$mcs$res_ERR <- NULL
+        rv$mcs$res_RM <- rv$mcs$res_REMV <- rv$mcs$res_NET <- rv$mcs$res_ERR <- NULL
         res_rem <- NULL
       }
 
@@ -688,7 +791,7 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       ## No-binding hack for R CMD check
       trans_id <- redd_id <- period_type <- NULL
       E <- E_ari <- E_U_ari <- E_U <- E_cilower <- E_ciupper <- NULL
-      E_year <- ER_sim <- RM <- REMV_sim <- ERR_sim <- NULL
+      E_year <- ER_sim <- RM <- REMV_sim <- ERR_sim <- NET <- NULL
 
       rv$mcs$fp_trans <- fct_forestplot(
         .data      = rv$mcs$res_trans,
@@ -946,6 +1049,12 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
         res         <- rv$mcs$res_REMV |> dplyr::filter(.data$period_type == input_short)
         value       <- rlang::quo(REMV_sim)
         value_type  <- "REMV"
+      } else if (stringr::str_detect(input$res_select_ER_hist, "^NET-")) {
+        input_short <- stringr::str_remove(input$res_select_ER_hist, "^NET-")
+        sims        <- rv$mcs$sim_NET |> dplyr::filter(.data$period_type == input_short)
+        res         <- rv$mcs$res_NET |> dplyr::filter(.data$period_type == input_short)
+        value       <- rlang::quo(NET)
+        value_type  <- "NET"
       } else if (stringr::str_detect(input$res_select_ER_hist, "^ERR-")) {
         input_short <- stringr::str_remove(input$res_select_ER_hist, "^ERR-")
         sims        <- rv$mcs$sim_REMV |> dplyr::filter(.data$period_type == input_short)

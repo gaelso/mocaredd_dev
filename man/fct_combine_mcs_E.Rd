@@ -16,11 +16,21 @@ and \code{carbon} tables.}
 A data frame with Monte Carlo simulations of CO2 emissions for each land use
 transition, REDD+ activity or emission reductions level. Its attribute
 \code{"sims_C"} has the carbon stock simulations of every land use
-(\code{lu_id}, \code{sim_no}, \code{c_stock}), used for removals by
-\code{fct_combine_mcs_R()}.
+(\code{lu_id}, \code{sim_no}, \code{c_stock}) and its attribute
+\code{"sims_AP"} the simulated areas of partial gain (\code{partial_id},
+\code{sim_no}, \code{AD}; \code{NULL} without partial gains). Both are
+used for removals by \code{fct_combine_mcs_R()}.
 }
 \description{
-TBD
+Simulates activity data and carbon elements, calculates the carbon stock of each
+land use, the emission factor of each land use transition and its emissions
+(\eqn{E = AD \times EF}) for each simulation.
+
+With the optional \code{area-partial} tab (annual time periods), the loss of each
+area of partial gain is added in its year of loss, with REDD+ activity
+\code{"PL"}: \eqn{E = AD \times (n\_growth / growth\_period \times (C_{gain} -
+C_{initial}) - C_{final}) \times 44/12}, the carbon accumulated during the years
+of growth minus the carbon stock of the land use after the loss.
 }
 \examples{
 path <- system.file("extdata/mocaredd-templatev2-simple.xlsx", package = "mocaredd")

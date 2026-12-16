@@ -2,15 +2,19 @@
 % Please edit documentation in R/fct_arithmetic_mean2.R
 \name{fct_arithmetic_mean2}
 \alias{fct_arithmetic_mean2}
-\title{Calculate emissions and IPCC Tier 1 uncertainty from arithmetic means}
+\title{Calculate emissions and IPCC Approach 1 uncertainty from arithmetic means}
 \usage{
-fct_arithmetic_mean2(.checked_data)
+fct_arithmetic_mean2(.checked_data, .input_once = FALSE)
 }
 \arguments{
 \item{.checked_data}{The list returned by \code{fct_checkinput()}. Its
 \code{template_version} element drives version-specific behaviour and its
 \code{data} element supplies the \code{setup}, \code{time}, \code{area}
 and \code{carbon} tables.}
+
+\item{.input_once}{\code{FALSE} (default): uncertainty combined row by row, as
+in a spreadsheet. \code{TRUE}: every input counted once. See
+Uncertainty.}
 }
 \value{
 A list with elements \code{ER} (reference / monitoring levels and emission
@@ -19,38 +23,77 @@ reductions with mean, se, U\\% and confidence bounds), \code{emissions}
 emissions per land use transition, \code{E} as the activity data and
 \code{E_year} per year), \code{removals} and \code{removals_trans}
 (\code{NULL} without gains: removals \code{R} per year and per year and
-land use transition, see Removals), \code{gg_emissions} (figure with
+land use transition, see Removals), \code{contributions} (\code{NULL}
+without gains: emissions and removals per year and source),
+\code{gg_emissions} (figure with
 emissions as lines with confidence interval areas, and emission
-reductions as points with error bars) and
+reductions as points with error bars), \code{gg_contributions}
+(\code{NULL} without gains: stacked bars of emissions and removals per
+year and source, with the net emissions as a line) and
 \code{emissions_table} (a tidy tibble ready to
 be turned into a gt table by the app).
 }
 \description{
-Analytical counterpart of \code{fct_arithmetic_mean()}. Instead of Monte Carlo
-simulations, activity data and emission factors are aggregated deterministically
-and their uncertainty is propagated with the IPCC Tier 1 (first-order error
-propagation) rules: relative uncertainties combine in quadrature for products
-and absolute standard errors combine in quadrature for sums / differences. The
-propagation is done numerically over the independent input variables (carbon
-pool values, carbon fraction, degradation ratios and activity data), so
-correlations introduced by shared inputs (e.g. a degraded land use that reuses
-the intact carbon stock, or a global carbon fraction) are handled consistently.
+Analytical counterpart of the Monte Carlo simulations: activity data and
+emission factors are aggregated at their means and their uncertainty is
+propagated with the IPCC Approach 1 rules (first-order error propagation).
+
+Means are rounded at \code{setup$digits} after each operation (half away from
+zero), as a spreadsheet with \code{ROUND(..., digits)} in every formula, so
+that R and a spreadsheet give the same numbers.
 
 The result reports, for each reference / monitoring emission level and for each
 emission reduction, the mean, its standard error, and the half-width uncertainty
 \eqn{U\% = z \cdot se / |mean| \cdot 100}, where \eqn{z} is the two-sided normal
 quantile for \code{setup$conf_level}.
 }
+\section{Uncertainty}{
+
+Two ways of applying Approach 1 are available with \code{.input_once}:
+\describe{
+\item{\code{FALSE} (default): row by row, as in a spreadsheet}{The IPCC
+equations are applied to each operation, with U\\% rounded at each step:
+product, \eqn{U = \sqrt{\sum U_i^2}}; sum or difference,
+\eqn{U = \sqrt{\sum (x_i U_i)^2} / |\sum x_i|}; constant, U unchanged. The
+order is: each input; carbon stock per land use (e.g. BGB = AGB * RS, then
+AGB + BGB, then * CF); stock change, emission factor and emissions of each
+row; sums per year; levels; differences of levels. The terms of an
+operation are taken as independent, so a value used in several rows (the
+carbon stock of a land use, the carbon fraction) counts each time it is
+used. Exception: in a removal level, an area of gain counts once for all
+its years of growth. Simple to follow and to reproduce in a spreadsheet,
+but it differs from the simulations.}
+\item{\code{TRUE}: every input counted once}{The propagation is done
+numerically over the independent inputs (carbon elements, carbon fraction,
+degradation ratios and areas), so an input shared between rows or years is
+counted once. Close to the simulations.}
+}
+}
+
 \section{Removals}{
 
-When the input has an \code{area-gain} tab and annual time periods, removals
-are added (see \code{fct_gain_growth()}): removal factor
-\eqn{RF = (C_{final} - C_{initial}) / growth\_period \times 44/12}, removals per
+When the input has an \code{area-gain} or \code{area-partial} tab and annual
+time periods, removals are added (see \code{fct_gain_growth()}): removal factor
+\eqn{RF = (C_{gain} - C_{initial}) / growth\_period \times 44/12}, removals per
 year \eqn{R = \sum A \times RF}, removal levels (mean of the years of a REF or
 MON period, rows \code{RM-<period type>}), increase in removals
-\eqn{REMV = RM_{MON} - RM_{REF}} (rows \code{REMV-<MON>}) and total
-\eqn{ER + REMV} (rows \code{ERR-<MON>}). Removals are positive values. Their
-Approach 1 uncertainty is not calculated (empty se and U\\%).
+\eqn{REMV = RM_{MON} - RM_{REF}} (rows \code{REMV-<MON>}), net emissions
+\eqn{NET = E - RM} (rows \code{NET-<period type>}) and total
+\eqn{ER + REMV} (rows \code{ERR-<MON>}). Removals are positive values. The
+areas of gain are inputs of the error propagation like the areas of loss, so
+removals, net emissions and totals have an Approach 1 uncertainty. Row by
+row, the removals of a year are the removals of the previous year plus the
+gains of the year. In a level (mean of its years), an area of gain has the
+same area every year, so it counts once, weighted by its number of years of
+growth in the level: \eqn{U = \sqrt{\sum (n_i R_i U_i)^2} / |\sum n_i R_i|},
+over the gains of each year and each area of partial gain. REMV, net
+emissions and the total are differences of levels.
+
+An area of partial gain (\code{area-partial}) grows until it is lost. In its
+year of loss, its emissions are the carbon accumulated during the years of
+growth minus the carbon stock of the land use after the loss:
+\eqn{E = A \times (n\_growth \times RF - C_{final} \times 44/12)}. They are
+added to the emissions of that year, with REDD+ activity \code{"PL"}.
 }
 
 \examples{
@@ -60,5 +103,8 @@ checked <- fct_checkinput(.path = path)
 
 res <- fct_arithmetic_mean2(.checked_data = checked)
 res$ER
+
+## Every input counted once
+fct_arithmetic_mean2(.checked_data = checked, .input_once = TRUE)$ER
 
 }

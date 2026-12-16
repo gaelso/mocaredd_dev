@@ -11,7 +11,8 @@
 #' @param .id ID column of .data and .res inputs.
 #' @param .value simulated values column in .data.
 #' @param .value_type "E" (emissions), "ER" (emission reductions), "R" (removals),
-#'                    "REMV" (increase in removals) or "ERR" (emission reductions
+#'                    "REMV" (increase in removals), "NET" (net emissions,
+#'                    emissions minus removals) or "ERR" (emission reductions
 #'                    and removals, ER + REMV).
 #' @param ... filter query, passed to [dplyr::filter()].
 #'
@@ -63,6 +64,9 @@ fct_histogram <- function(.data, .res, .id, .value, .value_type, ...){
     } else if (.value_type == "REMV") {
       cols <- c("lightblue1", "lightskyblue3", "steelblue")
       subt <- paste0("Increase in removals (REMV) for: ", x, " (tCO2e/year)")
+    } else if (.value_type == "NET") {
+      cols <- c("wheat1", "wheat3", "tan4")
+      subt <- paste0("Net emissions (emissions - removals) for: ", x, " (tCO2e/year)")
     } else if (.value_type == "ERR") {
       cols <- c("thistle1", "thistle3", "slateblue")
       subt <- paste0("Emission reductions and removals (ER + REMV) for: ", x, " (tCO2e/year)")

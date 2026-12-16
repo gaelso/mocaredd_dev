@@ -16,9 +16,11 @@ annual periods.}
 }
 \value{
 A list with \code{sim_RM} (columns \code{sim_no}, \code{period_type},
-\code{RM}: removal levels of the REF and MON periods) and \code{sim_REMV}
+\code{RM}: removal levels of the REF and MON periods), \code{sim_REMV}
 (columns \code{sim_no}, \code{period_type} (MON periods), \code{RM_R},
-\code{RM}, \code{REMV_sim}, \code{ER_sim}, \code{ERR_sim}).
+\code{RM}, \code{REMV_sim}, \code{ER_sim}, \code{ERR_sim}) and
+\code{sim_NET} (columns \code{sim_no}, \code{period_type}, \code{E},
+\code{RM}, \code{NET}: net emissions of the REF and MON periods).
 }
 \description{
 From the simulated removals per year (\code{fct_combine_mcs_R()}), calculates for
@@ -28,6 +30,8 @@ each simulation:
 mean of the annual removals of their years (\code{RM}),
 \item the increase in removals of each monitoring period:
 \eqn{REMV = RM_{MON} - RM_{REF}},
+\item the net emissions of the reference period and of each monitoring period:
+\eqn{NET = E - RM},
 \item the total emission reductions and removals: \eqn{ERR = ER + REMV}, with
 the emission reductions of the same simulation (\code{fct_combine_mcs_ER()}).
 }

@@ -60,6 +60,14 @@ mod_tool_UI2 <- function(id, i18n, .tr){
       style = "font-style: italic;"
     )),
 
+    ## Approach 1 uncertainty: row by row as in a spreadsheet (default), or
+    ## every input counted once
+    div(
+      style = "margin-top: 1rem;",
+      checkboxInput(inputId = ns("ari_input_once"), label = i18n$t(.tr$ac1_input_once), value = FALSE),
+      div(i18n$t(.tr$ac1_input_once_help), class = "text-muted", style = "font-size: 0.8em; margin-top: -0.5rem;")
+    ),
+
     ## Reset is enabled on upload; it asks for confirmation (server, 1.3)
     div(
       class = "d-flex flex-wrap gap-2",
@@ -268,7 +276,8 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     showcase = bsicons::bs_icon("pin-map", size = "40px"),
     theme    = "secondary",
     textOutput(ns("vb_nb_lu")),
-    textOutput(ns("vb_nb_redd"))
+    textOutput(ns("vb_nb_redd")),
+    textOutput(ns("vb_nb_gain"))
   )
 
   vb_cs <- value_box(
@@ -296,6 +305,18 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     plotOutput(ns("check_arithmetic_gg"), height = "500px")
   )
 
+  ## Contributions per year and source: shown only with gains (toggled in the server)
+  card_contrib <- shinyjs::hidden(div(
+    id = ns("check_contrib_card"),
+    card(
+      full_screen = TRUE,
+      card_header(i18n$t(.tr$check_card_contrib)),
+      plotOutput(ns("check_contrib_gg"), height = "450px"),
+      gt::gt_output(ns("check_contrib_table"))
+    ),
+    br()
+  ))
+
   card_lumatrix <- card(
     full_screen = TRUE,
     card_header(i18n$t(.tr$check_card_lumatrix)),
@@ -319,10 +340,11 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     )
   )
 
-  ## Check panel layout: 3 rows
+  ## Check panel layout: 4 rows
   ##  1. value boxes
   ##  2. result table and arithmetic figure (50% width each)
-  ##  3. land use change matrix
+  ##  3. contributions per year and source (only with gains)
+  ##  4. land use change matrix
   div_check_panel <- shinyjs::hidden(div(
     id = ns("check_panel"),
     layout_column_wrap(
@@ -336,6 +358,7 @@ mod_tool_UI2 <- function(id, i18n, .tr){
       card_arithmetic_gg
     ),
     br(),
+    card_contrib,
     card_lumatrix
   ))
 

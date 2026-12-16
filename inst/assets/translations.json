@@ -1052,14 +1052,64 @@
       "sp": "Total (RE + REMV)"
     },
     {
-      "en": "Removals from gains are positive values (tCO2e/yr), in the Total column. REMV: monitoring minus reference removals. Total: emission reductions plus REMV. Approach 1 uncertainty is not calculated for removals: see the simulations.",
-      "fr": "Les absorptions dues aux gains sont des valeurs positives (tCO2e/an), dans la colonne Total. REMV : absorptions de suivi moins absorptions de référence. Total : réductions d'émissions plus REMV. L'incertitude de l'approche 1 n'est pas calculée pour les absorptions : voir les simulations.",
-      "sp": "Las absorciones por ganancias son valores positivos (tCO2e/año), en la columna Total. REMV: absorciones de monitoreo menos absorciones de referencia. Total: reducciones de emisiones más REMV. La incertidumbre del enfoque 1 no se calcula para las absorciones: ver las simulaciones."
+      "en": "Removals from gains are positive values (tCO2e/yr), in the Total column. REMV: monitoring minus reference removals. Net emissions: emissions minus removals. Total: emission reductions plus REMV. Partial loss: loss of areas gained then lost before reaching the carbon stock of the gained land use.",
+      "fr": "Les absorptions liées aux gains sont des valeurs positives (tCO2e/an), dans la colonne Total. REMV : absorptions de suivi moins absorptions de référence. Émissions nettes : émissions moins absorptions. Total : réductions d'émissions plus REMV. Perte partielle : perte de surfaces gagnées puis perdues avant d'atteindre le stock de carbone de l'utilisation des terres gagnée.",
+      "sp": "Las absorciones por ganancias son valores positivos (tCO2e/año), en la columna Total. REMV: absorciones de monitoreo menos absorciones de referencia. Emisiones netas: emisiones menos absorciones. Total: reducciones de emisiones más REMV. Pérdida parcial: pérdida de áreas ganadas y luego perdidas antes de alcanzar las existencias de carbono del uso de la tierra ganado."
     },
     {
       "en": "Simulate removals from gains...",
       "fr": "Simulation des absorptions dues aux gains...",
       "sp": "Simulación de las absorciones por ganancias..."
+    },
+    {
+      "en": "Partial loss",
+      "fr": "Perte partielle",
+      "sp": "Pérdida parcial"
+    },
+    {
+      "en": "Partial gain",
+      "fr": "Gain partiel",
+      "sp": "Ganancia parcial"
+    },
+    {
+      "en": "Gain",
+      "fr": "Gain",
+      "sp": "Ganancia"
+    },
+    {
+      "en": "Reference and monitoring net emissions",
+      "fr": "Émissions nettes de référence et de suivi",
+      "sp": "Emisiones netas de referencia y de monitoreo"
+    },
+    {
+      "en": "Net emissions",
+      "fr": "Émissions nettes",
+      "sp": "Emisiones netas"
+    },
+    {
+      "en": "Emissions and removals per year and source (tCO2e/yr)",
+      "fr": "Émissions et absorptions par année et par source (tCO2e/an)",
+      "sp": "Emisiones y absorciones por año y fuente (tCO2e/año)"
+    },
+    {
+      "en": "areas of gain",
+      "fr": "surfaces de gain",
+      "sp": "áreas de ganancia"
+    },
+    {
+      "en": "areas of partial gain",
+      "fr": "surfaces de gain partiel",
+      "sp": "áreas de ganancia parcial"
+    },
+    {
+      "en": "Approach 1: count each input once",
+      "fr": "Approche 1 : compter chaque donnée d'entrée une seule fois",
+      "sp": "Enfoque 1: contar cada dato de entrada una sola vez"
+    },
+    {
+      "en": "By default, uncertainties are combined row by row with the IPCC equations, as in a spreadsheet: a value used in several rows counts each time. Tick to count each area and carbon stock once, which is closer to the simulations.",
+      "fr": "Par défaut, les incertitudes sont combinées ligne par ligne avec les équations du GIEC, comme dans un tableur : une valeur utilisée dans plusieurs lignes compte à chaque fois. Cochez pour compter chaque surface et chaque stock de carbone une seule fois, ce qui est plus proche des simulations.",
+      "sp": "Por defecto, las incertidumbres se combinan fila por fila con las ecuaciones del IPCC, como en una hoja de cálculo: un valor usado en varias filas cuenta cada vez. Marque para contar cada área y cada existencia de carbono una sola vez, lo que se acerca más a las simulaciones."
     }
   ]
 }

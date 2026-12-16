@@ -4,16 +4,21 @@
 \alias{fct_combine_mcs_R}
 \title{Generate and propagate Monte Carlo Simulations of removals from gains}
 \usage{
-fct_combine_mcs_R(.checked_data, .sims_C)
+fct_combine_mcs_R(.checked_data, .sims_C, .sims_AP = NULL)
 }
 \arguments{
 \item{.checked_data}{The list returned by \code{fct_checkinput()}, with gains in
-\code{.checked_data$data$gain}.}
+\code{.checked_data$data$gain} and partial gains in
+\code{.checked_data$data$partial}.}
 
 \item{.sims_C}{Carbon stock simulations per land use: \code{attr(sim_trans,
             "sims_C")} where \code{sim_trans} is the output of
 \code{fct_combine_mcs_E()}. Columns \code{lu_id}, \code{sim_no},
 \code{c_stock}.}
+
+\item{.sims_AP}{Simulated areas of partial gain: \code{attr(sim_trans,
+            "sims_AP")}. Columns \code{partial_id}, \code{sim_no}, \code{AD}.
+Needed when the input has partial gains.}
 }
 \value{
 \code{NULL} if there are no gains, else a tibble with one row per
@@ -25,7 +30,8 @@ simulation, year and land use transition: \code{time_period},
 \code{c_stock_i} and \code{c_stock_f} (tC/ha).
 }
 \description{
-Simulates the area of each gain of the optional \code{area-gain} tab, then, for
+Simulates the area of each gain of the optional \code{area-gain} tab, adds the
+simulated areas of partial gain (\code{area-partial} tab), then, for
 each simulation, follows the growth rules of \code{fct_gain_growth()}: each year,
 the simulated areas still growing are summed per land use transition and
 multiplied by the removal factor of the transition:
@@ -36,7 +42,9 @@ Carbon stocks are not simulated again: they come from the emission simulations
 (attribute \code{"sims_C"} of the output of \code{fct_combine_mcs_E()}), so a
 land use has the same simulated carbon stock in emissions and removals and the
 correlation between emission reductions and removals is kept. A simulated area
-of gain is the same in all its years of growth.
+of gain is the same in all its years of growth. Areas of partial gain are not
+simulated again either (attribute \code{"sims_AP"}): an area has the same
+simulated value in its years of growth and in its year of loss.
 
 Time periods are annual (checked by \code{fct_checkinput()}).
 }
@@ -46,6 +54,9 @@ checked <- fct_checkinput(.path = path)
 sim_trans <- fct_combine_mcs_E(.checked_data = checked)
 
 ## No 'area-gain' tab in this template: NULL
-fct_combine_mcs_R(.checked_data = checked, .sims_C = attr(sim_trans, "sims_C"))
+fct_combine_mcs_R(
+  .checked_data = checked,
+  .sims_C = attr(sim_trans, "sims_C"), .sims_AP = attr(sim_trans, "sims_AP")
+)
 
 }

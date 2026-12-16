@@ -1,7 +1,15 @@
 #' Generate and propagate Monte Carlo Simulations based on a template input file.
 #'
-#' @description TBD
+#' @description
+#' Simulates activity data and carbon elements, calculates the carbon stock of each
+#' land use, the emission factor of each land use transition and its emissions
+#' (\eqn{E = AD \times EF}) for each simulation.
 #'
+#' With the optional \code{area-partial} tab (annual time periods), the loss of each
+#' area of partial gain is added in its year of loss, with REDD+ activity
+#' \code{"PL"}: \eqn{E = AD \times (n\_growth / growth\_period \times (C_{gain} -
+#' C_{initial}) - C_{final}) \times 44/12}, the carbon accumulated during the years
+#' of growth minus the carbon stock of the land use after the loss.
 #'
 #' @param .checked_data The list returned by \code{fct_checkinput()}. Its
 #'             \code{template_version} element drives version-specific behaviour and its
@@ -11,8 +19,10 @@
 #' @return A data frame with Monte Carlo simulations of CO2 emissions for each land use
 #'         transition, REDD+ activity or emission reductions level. Its attribute
 #'         \code{"sims_C"} has the carbon stock simulations of every land use
-#'         (\code{lu_id}, \code{sim_no}, \code{c_stock}), used for removals by
-#'         \code{fct_combine_mcs_R()}.
+#'         (\code{lu_id}, \code{sim_no}, \code{c_stock}) and its attribute
+#'         \code{"sims_AP"} the simulated areas of partial gain (\code{partial_id},
+#'         \code{sim_no}, \code{AD}; \code{NULL} without partial gains). Both are
+#'         used for removals by \code{fct_combine_mcs_R()}.
 #'
 #' @importFrom rlang .data
 #'
@@ -160,11 +170,12 @@ fct_combine_mcs_E <- function(.checked_data){
       CF = round(fct_make_mcs(
         .n_iter = .setup$n_iter,
         .pdf    = cf_row$c_pdf[1],
-        .mean   = round(cf_row$c_value[1], 3),
-        .se     = round(cf_row$c_se[1], 3),
-        .params = round(c(cf_row$c_pdf_a[1], cf_row$c_pdf_b[1], cf_row$c_pdf_c[1]), 3),
-        .trunc  = .setup$trunc_pdf
-      ), 3)
+        .mean   = round(cf_row$c_value[1], .setup$digits),
+        .se     = round(cf_row$c_se[1], .setup$digits),
+        .params = round(c(cf_row$c_pdf_a[1], cf_row$c_pdf_b[1], cf_row$c_pdf_c[1]), .setup$digits),
+        .trunc  = .setup$trunc_pdf,
+        .digits = .setup$digits
+      ), .setup$digits)
     )
   } else if (!is_v2 && has_cf) {
     sims_CF <- dplyr::tibble(
@@ -172,11 +183,12 @@ fct_combine_mcs_E <- function(.checked_data){
       CF = round(fct_make_mcs(
         .n_iter = .setup$n_iter,
         .pdf    = .setup$c_fraction_pdf,
-        .mean   = round(.setup$c_fraction, 3),
-        .se     = round(.setup$c_fraction_se, 3),
+        .mean   = round(.setup$c_fraction, .setup$digits),
+        .se     = round(.setup$c_fraction_se, .setup$digits),
         #.params = c(params$c_pdf_a, params$c_pdf_b, params$c_pdf_c),
-        .trunc  = .setup$trunc_pdf
-      ), 3)
+        .trunc  = .setup$trunc_pdf,
+        .digits = .setup$digits
+      ), .setup$digits)
     )
   } else {
     sims_CF <- dplyr::tibble(
@@ -191,14 +203,15 @@ fct_combine_mcs_E <- function(.checked_data){
     dplyr::filter(!(is.na(.data$c_value) & is.na(.data$c_pdf_a))) |>
     dplyr::rowwise() |>
     dplyr::mutate(
-      params_not_norm = list(round(c(.data$c_pdf_a, .data$c_pdf_b, .data$c_pdf_c), 3)),
+      params_not_norm = list(round(c(.data$c_pdf_a, .data$c_pdf_b, .data$c_pdf_c), .setup$digits)),
       SIMS = list(fct_make_mcs(
         .n_iter = .setup$n_iter,
         .pdf    = .data$c_pdf,
-        .mean   = round(.data$c_value, 3),
-        .se     = round(.data$c_se, 3),
+        .mean   = round(.data$c_value, .setup$digits),
+        .se     = round(.data$c_se, .setup$digits),
         .params = .data$params_not_norm,
-        .trunc  = .setup$trunc_pdf
+        .trunc  = .setup$trunc_pdf,
+        .digits = .setup$digits
       ))
     ) |>
     dplyr::ungroup()
@@ -210,14 +223,15 @@ fct_combine_mcs_E <- function(.checked_data){
     dplyr::filter(!(is.na(.data$trans_area) & is.na(.data$trans_pdf_a))) |>
     dplyr::rowwise() |>
     dplyr::mutate(
-      params_not_norm = list(round(c(.data$trans_pdf_a, .data$trans_pdf_b, .data$trans_pdf_c), 3)),
+      params_not_norm = list(round(c(.data$trans_pdf_a, .data$trans_pdf_b, .data$trans_pdf_c), .setup$digits)),
       SIMS = list(fct_make_mcs(
         .n_iter = .setup$n_iter,
         .pdf    = .data$trans_pdf,
-        .mean   = round(.data$trans_area, 3),
-        .se     = round(.data$trans_se, 3),
+        .mean   = round(.data$trans_area, .setup$digits),
+        .se     = round(.data$trans_se, .setup$digits),
         .params = .data$params_not_norm,
-        .trunc  = .setup$trunc_pdf
+        .trunc  = .setup$trunc_pdf,
+        .digits = .setup$digits
       ))
     ) |>
     dplyr::ungroup()
@@ -250,7 +264,7 @@ fct_combine_mcs_E <- function(.checked_data){
       dplyr::filter(is.na(.data$DG_ratio)) |>
       dplyr::left_join(c_formula, by = c("time_period", "lu_id")) |>
       dplyr::rowwise() |>
-      dplyr::mutate(c_stock = round(eval(parse(text = .data$c_form)), 3)) |>
+      dplyr::mutate(c_stock = .round_xl(eval(parse(text = .data$c_form)), .setup$digits)) |>
       dplyr::ungroup()
 
     ## ++ 3.2.2. Get Cstock of intact land uses associated with degradation ####
@@ -296,7 +310,7 @@ fct_combine_mcs_E <- function(.checked_data){
       dplyr::left_join(sims_C_lu_intact_expool, by = c("time_period", "lu_intact", "sim_no")) |>
       dplyr::left_join(c_formula, by = c("time_period", "lu_id")) |>
       dplyr::rowwise() |>
-      dplyr::mutate(c_stock = round(eval(parse(text = .data$c_form)), 3)) |>
+      dplyr::mutate(c_stock = .round_xl(eval(parse(text = .data$c_form)), .setup$digits)) |>
       dplyr::ungroup()
 
     ## ++ 3.2.5. Combine all land uses ####
@@ -313,7 +327,7 @@ fct_combine_mcs_E <- function(.checked_data){
     sims_C <- sims_CEL_long |>
       dplyr::left_join(c_formula, by = c("time_period", "lu_id")) |>
       dplyr::rowwise() |>
-      dplyr::mutate(c_stock = round(eval(parse(text = .data$c_form)), 3)) |>
+      dplyr::mutate(c_stock = .round_xl(eval(parse(text = .data$c_form)), .setup$digits)) |>
       dplyr::ungroup()
 
   }
@@ -338,8 +352,8 @@ fct_combine_mcs_E <- function(.checked_data){
       dplyr::left_join(sims_CI, by = c("lu_initial_id" = "lu_id", "sim_no")) |>
       dplyr::left_join(sims_CF, by = c("lu_final_id"   = "lu_id", "sim_no")) |>
       dplyr::mutate(
-        EF = round((.data$c_stock_i - .data$c_stock_f) * 44 / 12, 3),
-        E = round(.data$AD * .data$EF, 3)
+        EF = .round_xl((.data$c_stock_i - .data$c_stock_f) * 44 / 12, .setup$digits),
+        E  = .round_xl(.data$AD * .data$EF, .setup$digits)
         ) |>
       dplyr::select(
         "time_period", "trans_id", "lu_initial_id", "lu_final_id", "redd_activity",
@@ -358,6 +372,69 @@ fct_combine_mcs_E <- function(.checked_data){
 
 
   ##
+  ## 4.1. Losses of partial gains (optional, annual periods) ####
+  ##
+
+  ## An area of partial gain is lost before it reaches the carbon stock of the
+  ## gained land use. In the year of the loss, the emissions are the carbon
+  ## accumulated during the years of growth minus the carbon stock of the land
+  ## use after the loss. The simulated areas are kept (attribute "sims_AP") so
+  ## that the removals of the years of growth use the same areas
+  ## (fct_combine_mcs_R()).
+  partial <- .checked_data$data$partial
+  sims_AP <- NULL
+
+  if (!is.null(partial) && nrow(partial) > 0 && is.data.frame(sims_E)) {
+
+    sims_AP <- partial |>
+      dplyr::rowwise() |>
+      dplyr::mutate(
+        AD = list(fct_make_mcs(
+          .n_iter = .setup$n_iter,
+          .pdf    = .data$partial_pdf,
+          .mean   = round(.data$partial_area, .setup$digits),
+          .se     = round(.data$partial_se, .setup$digits),
+          .params = round(c(.data$partial_pdf_a, .data$partial_pdf_b, .data$partial_pdf_c), .setup$digits),
+          .trunc  = .setup$trunc_pdf,
+          .digits = .setup$digits
+        ))
+      ) |>
+      dplyr::ungroup() |>
+      dplyr::select("partial_id", "loss_period", "n_growth", "lu_initial_id", "lu_gain_id", "lu_final_id", "AD") |>
+      tidyr::unnest("AD") |>
+      dplyr::mutate(sim_no = rep(1:.setup$n_iter, nrow(partial)))
+
+    ## Same simulated carbon stocks as the other transitions: before the gain
+    ## (c_stock_b), of the gained land use (c_stock_i) and after the loss (c_stock_f)
+    sims_C_lu <- dplyr::select(sims_C, "lu_id", "sim_no", "c_stock")
+
+    sims_EP <- sims_AP |>
+      dplyr::filter(!is.na(.data$loss_period)) |>
+      dplyr::left_join(dplyr::rename(sims_C_lu, c_stock_b = "c_stock"), by = c("lu_initial_id" = "lu_id", "sim_no")) |>
+      dplyr::left_join(dplyr::rename(sims_C_lu, c_stock_i = "c_stock"), by = c("lu_gain_id"    = "lu_id", "sim_no")) |>
+      dplyr::left_join(dplyr::rename(sims_C_lu, c_stock_f = "c_stock"), by = c("lu_final_id"   = "lu_id", "sim_no")) |>
+      ## Same operations as fct_arithmetic_mean2(): growth rate, removals of one
+      ## year of growth, then removals of all the years minus the final stock
+      dplyr::mutate(
+        RF      = .round_xl((.data$c_stock_i - .data$c_stock_b) * 44 / 12 / .setup$growth_period, .setup$digits),
+        R_year  = .round_xl(.data$AD * .data$RF, .setup$digits),
+        EF_f    = .round_xl(.data$c_stock_f * 44 / 12, .setup$digits),
+        E       = .round_xl(.data$n_growth * .data$R_year - .round_xl(.data$AD * .data$EF_f, .setup$digits), .setup$digits),
+        EF      = .round_xl(.data$n_growth * .data$RF - .data$EF_f, .setup$digits)
+      ) |>
+      dplyr::transmute(
+        time_period = .data$loss_period, trans_id = .data$partial_id,
+        lu_initial_id = .data$lu_gain_id, .data$lu_final_id, redd_activity = "PL",
+        .data$sim_no, .data$E, .data$AD, .data$EF, .data$c_stock_i, .data$c_stock_f, .data$c_stock_b
+      )
+
+    sims_E  <- dplyr::bind_rows(sims_E, sims_EP)
+    sims_AP <- dplyr::select(sims_AP, "partial_id", "sim_no", "AD")
+
+  }
+
+
+  ##
   ## 5. prepare annualized emissions E_year ####
   ##
 
@@ -370,7 +447,7 @@ fct_combine_mcs_E <- function(.checked_data){
     ) |>
     ## E_year first: mutate() is sequential, so it must read E before E is rescaled
     dplyr::mutate(
-      E_year = if (.setup$ad_annual) .data$E                       else round(.data$E / .data$period_length, .setup$digits),
+      E_year = if (.setup$ad_annual) .data$E                       else .round_xl(.data$E / .data$period_length, .setup$digits),
       E =      if (.setup$ad_annual) .data$E * .data$period_length else .data$E
     ) |>
     dplyr::select(
@@ -406,9 +483,11 @@ fct_combine_mcs_E <- function(.checked_data){
   ## 6. Output simulation table ####
   ##
 
-  ## Carbon stock simulations of every land use, as an attribute, so removals
-  ## (fct_combine_mcs_R()) use the same simulated stocks as emissions
-  attr(sims_Eannual, "sims_C") <- dplyr::select(sims_C, "lu_id", "sim_no", "c_stock")
+  ## Carbon stock simulations of every land use and simulated areas of partial
+  ## gain, as attributes, so removals (fct_combine_mcs_R()) use the same
+  ## simulations as emissions
+  attr(sims_Eannual, "sims_C")  <- dplyr::select(sims_C, "lu_id", "sim_no", "c_stock")
+  attr(sims_Eannual, "sims_AP") <- sims_AP
 
   sims_Eannual
 

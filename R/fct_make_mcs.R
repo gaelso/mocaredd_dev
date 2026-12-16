@@ -9,6 +9,8 @@
 #' @param .params Vector pf parameters for other PDFs (NOT IMPLEMENTED YET)
 #' @param .trunc TRUE or FALSE, should simulations be truncated to allow only values
 #'                above 0 where negative values are impossible
+#' @param .digits Number of decimals of the simulated values (\code{setup$digits}
+#'                of the template), default 3.
 #'
 #' @return a vector of N simulation with N, the number of iterations (.n_iter)
 #'
@@ -17,7 +19,7 @@
 #' hist(tt)
 #'
 #' @export
-fct_make_mcs <- function(.n_iter = 10000, .pdf, .mean = NA, .se = NA, .params = NULL, .trunc = FALSE){
+fct_make_mcs <- function(.n_iter = 10000, .pdf, .mean = NA, .se = NA, .params = NULL, .trunc = FALSE, .digits = 3){
 
   pdf_mean <- substitute(.mean)
   pdf_se <- substitute(.se)
@@ -29,7 +31,7 @@ fct_make_mcs <- function(.n_iter = 10000, .pdf, .mean = NA, .se = NA, .params = 
     SIMS <- stats::rbeta(n = .n_iter, shape1 = .params[1], shape2 = .params[2])
   }
 
-  round(SIMS, 3)
+  round(SIMS, .digits)
 
 }
 

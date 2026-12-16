@@ -1,20 +1,22 @@
 #' Growth schedule of the areas of gain, per year
 #'
 #' @description
-#' Areas of gain (optional \code{area-gain} tab of the template) keep growing for
-#' several years after the gain. For each year of the time periods, this function
-#' finds the areas still growing and sums them per land use transition (same
-#' initial and final land use).
+#' Areas of gain (optional \code{area-gain} and \code{area-partial} tabs of the
+#' template) keep growing for several years after the gain. For each year of the
+#' time periods, this function finds the areas still growing and sums them per land
+#' use transition (same initial and gained land use).
 #'
 #' Rules:
 #' \enumerate{
-#'   \item An area gained in year \eqn{y} grows from \eqn{y} to
+#'   \item An area of \code{area-gain} gained in year \eqn{y} grows from \eqn{y} to
 #'         \eqn{y + growth\_period - 1} (\code{setup$growth_period}, default 20
 #'         years).
-#'   \item If \code{years_partial_growth} is filled and not 0 (the area was converted again
-#'         after the gain), growth stops after that number of years: the area grows
-#'         from \eqn{y} to \eqn{y + years\_partial\_growth - 1}, capped at
-#'         \code{growth_period} years. Empty or 0 means full growth.
+#'   \item An area of \code{area-partial} (gained in year \eqn{y}, then lost) grows
+#'         from \eqn{y} to \eqn{y + partial\_years\_growth - 1}, capped at
+#'         \code{growth_period} years. It is lost in year
+#'         \eqn{y + partial\_years\_growth}: the emissions of the loss are calculated
+#'         with the emissions (\code{fct_arithmetic_mean2()},
+#'         \code{fct_combine_mcs_E()}).
 #'   \item Gains of years outside REF and MON (empty \code{period_type}) keep
 #'         growing in REF and MON years, unless \code{setup$legacy_growth} is
 #'         \code{FALSE}: then they are not used.
@@ -27,18 +29,21 @@
 #' year_end}), as checked by \code{fct_checkinput()}: each time period is one year.
 #'
 #' @param .checked_data The list returned by \code{fct_checkinput()}. Gains are read
-#'             from \code{.checked_data$data$gain} (\code{NULL} when there are no
-#'             gains or time periods are not annual).
+#'             from \code{.checked_data$data$gain} and
+#'             \code{.checked_data$data$partial} (\code{NULL} when the tab is absent
+#'             or time periods are not annual).
 #' @param .aggregate If \code{TRUE} (default), one row per year and land use
 #'             transition. If \code{FALSE}, one row per area of gain and year of
 #'             growth (used by \code{fct_combine_mcs_R()}).
 #'
 #' @return \code{NULL} if there are no gains, else a tibble with the time period
 #'         (\code{time_period}, \code{year}, \code{period_type}), the land use
-#'         transition (\code{gain_pair}, \code{lu_initial_id}, \code{lu_final_id})
-#'         and, when aggregated, the area growing that year (\code{A}, ha), its
-#'         standard error (\code{A_se}) and the number of areas of gain summed
-#'         (\code{n_gain}).
+#'         transition (\code{gain_pair}, \code{lu_initial_id}, \code{lu_final_id}:
+#'         the gained land use) and, when aggregated, the area growing that year
+#'         (\code{A}, ha), its standard error (\code{A_se}) and the number of areas
+#'         of gain summed (\code{n_gain}). When not aggregated, each area of gain
+#'         keeps its ID (\code{gain_id}), \code{source} (\code{"gain"} or
+#'         \code{"partial"}), \code{activity} label, area and standard error.
 #'
 #' @importFrom rlang .data
 #'
@@ -56,11 +61,15 @@ fct_gain_growth <- function(.checked_data, .aggregate = TRUE){
   # .checked_data <- fct_checkinput(.path = path) ; .aggregate <- TRUE
   ## !!!
 
-  setup <- .checked_data$data$setup
-  time  <- .checked_data$data$time
-  gain  <- .checked_data$data$gain
+  setup   <- .checked_data$data$setup
+  time    <- .checked_data$data$time
+  gain    <- .checked_data$data$gain
+  partial <- .checked_data$data$partial
 
-  if (is.null(gain) || nrow(gain) == 0) return(NULL)
+  has_gain    <- !is.null(gain) && nrow(gain) > 0
+  has_partial <- !is.null(partial) && nrow(partial) > 0
+
+  if (!has_gain && !has_partial) return(NULL)
 
   ##
   ## 1. Years of the time periods ##############################################
@@ -76,24 +85,37 @@ fct_gain_growth <- function(.checked_data, .aggregate = TRUE){
   ## 2. Years of growth of each area of gain ##################################
   ##
 
-  ## Full growth: growth_period years from the year of gain. Partial growth (the
-  ## area was converted again): years_partial_growth years, capped at growth_period.
-  ## Empty or 0 is full growth: Excel often shows empty cells as 0, and a gain
-  ## converted again within its own year can't be seen as a gain.
-  gain_rows <- gain |>
+  ## + Gains not converted again: growth_period years from the year of gain ----
+  rows_gain <- if (has_gain) {
+    gain |>
+      dplyr::mutate(
+        source    = "gain",
+        activity  = if ("redd_activity" %in% names(gain)) .data$redd_activity else "Gain",
+        gain_year = years$year[match(.data$gain_period, years$time_period)],
+        n_growth  = setup$growth_period
+      ) |>
+      dplyr::select(
+        "gain_id", "source", "activity", "gain_period", "lu_initial_id", "lu_final_id",
+        "trans_area", "trans_se", "gain_year", "n_growth"
+      )
+  }
+
+  ## + Partial gains: growth towards the gained land use, until the loss ----
+  ## n_growth is capped at growth_period by fct_checkinput()
+  rows_partial <- if (has_partial) {
+    partial |>
+      dplyr::mutate(source = "partial", activity = "Partial gain") |>
+      dplyr::select(
+        gain_id = "partial_id", "source", "activity", gain_period = "partial_period",
+        "lu_initial_id", lu_final_id = "lu_gain_id",
+        trans_area = "partial_area", trans_se = "partial_se", "gain_year", "n_growth"
+      )
+  }
+
+  gain_rows <- dplyr::bind_rows(rows_gain, rows_partial) |>
     dplyr::mutate(
-      gain_year  = years$year[match(.data$gain_period, years$time_period)],
-      n_growth   = dplyr::if_else(
-        is.na(.data$years_partial_growth) | .data$years_partial_growth == 0,
-        setup$growth_period,
-        pmin(.data$years_partial_growth, setup$growth_period)
-      ),
       growth_end = .data$gain_year + .data$n_growth - 1,
       gain_pair  = paste(.data$lu_initial_id, .data$lu_final_id, sep = "*")
-    ) |>
-    dplyr::select(
-      "gain_id", "gain_no", "gain_period", "gain_pair", "lu_initial_id", "lu_final_id",
-      "trans_area", "trans_se", "gain_year", "n_growth", "growth_end"
     )
 
   ## legacy_growth FALSE: gains of years outside REF and MON (empty period_type)

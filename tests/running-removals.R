@@ -1,5 +1,5 @@
-## Removals from gains: run the whole calculation chain outside Shiny, the same
-## way mod_tool_server2.R does, and save numbers, tables and figures.
+## Removals from gains and partial gains: run the whole calculation chain outside
+## Shiny, the same way mod_tool_server2.R does, and save numbers, tables and figures.
 ##
 ## Run from the project root:
 ##   Rscript tests/running-removals.R [path/to/workbook.xlsx]
@@ -17,7 +17,7 @@ pkgload::load_all(".", quiet = TRUE)
 ##
 
 args <- commandArgs(trailingOnly = TRUE)
-path <- if (length(args) > 0) args[1] else "data-raw/KEN_frl2026_mocaredd.xlsx"
+path <- if (length(args) > 0) args[1] else "data-raw/KEN_frl2026_14Dec_mc2.xlsx"
 dir_out <- "tests/workbooks/removals"
 dir.create(dir_out, recursive = TRUE, showWarnings = FALSE)
 
@@ -34,13 +34,6 @@ if (!is.na(gain_tab)) {
         sheet = gain_tab, x = data.frame(a = rep(2000, nrow(g)), s = rep(2000, nrow(g))),
         start_col = match("trans_area", names(g)), start_row = 2, col_names = FALSE
       )
-    ## openxlsx2 may save number cells as text: write them back as numbers
-    if ("years_partial_growth" %in% names(g)) {
-      wb <- wb |> openxlsx2::wb_add_data(
-        sheet = gain_tab, x = data.frame(y = as.numeric(g$years_partial_growth)),
-        start_col = match("years_partial_growth", names(g)), start_row = 2, col_names = FALSE, na.strings = NULL
-      )
-    }
     path <- tempfile(fileext = ".xlsx")
     openxlsx2::wb_save(wb, path)
   }
@@ -56,21 +49,33 @@ stopifnot(checked$all_ok)
 setup <- checked$data$setup
 setup$ci_alpha <- 1 - setup$conf_level
 
+## Default: uncertainty row by row, as in a spreadsheet
 ari_res <- fct_arithmetic_mean2(.checked_data = checked)
 
 message("\n== Approach 1: levels, ER, removals")
 print(ari_res$ER, n = Inf)
+
+## Option: every input counted once (closer to the simulations)
+ari_once <- fct_arithmetic_mean2(.checked_data = checked, .input_once = TRUE)
+u_methods <- data.frame(
+  period_type = ari_res$ER$period_type, value = ari_res$ER$E,
+  U_row_by_row = ari_res$ER$E_U, U_input_once = ari_once$ER$E_U
+)
+message("\n== Approach 1 U%: row by row (default) and every input counted once")
+print(u_methods, row.names = FALSE)
+utils::write.csv(u_methods, file.path(dir_out, "1-A1-uncertainty-methods.csv"), row.names = FALSE)
 
 growth <- fct_gain_growth(checked)
 utils::write.csv(growth, file.path(dir_out, "1-gain-growth-per-year-transition.csv"), row.names = FALSE)
 utils::write.csv(ari_res$removals, file.path(dir_out, "1-A1-removals-per-year.csv"), row.names = FALSE)
 utils::write.csv(ari_res$removals_trans, file.path(dir_out, "1-A1-removals-per-year-transition.csv"), row.names = FALSE)
 utils::write.csv(ari_res$emissions_table, file.path(dir_out, "1-A1-insight-table.csv"), row.names = FALSE)
+utils::write.csv(ari_res$contributions, file.path(dir_out, "1-A1-contributions-per-year-source.csv"), row.names = FALSE)
 
 ## Insight table as in the app (English labels)
 gt_a1 <- ari_res$emissions_table |>
   gt::gt(rowname_col = "item", groupname_col = "grp") |>
-  gt::fmt_number(columns = c("DF", "DG", "total"), decimals = 0, use_seps = TRUE) |>
+  gt::fmt_number(columns = dplyr::any_of(c("DF", "DG", "PL", "total")), decimals = 0, use_seps = TRUE) |>
   gt::fmt_number(columns = "U_pct", decimals = 1, pattern = "{x}%") |>
   gt::sub_missing(columns = gt::everything(), missing_text = "")
 gt::gtsave(gt_a1, file.path(dir_out, "1-A1-insight-table.html"))
@@ -79,6 +84,14 @@ ggplot2::ggsave(
   file.path(dir_out, "1-A1-figure.png"), ari_res$gg_emissions,
   width = 11, height = if (is.null(ari_res$removals)) 7 else 9, dpi = 120, bg = "white"
 )
+
+## Emissions and removals per year and source (only with gains)
+if (!is.null(ari_res$gg_contributions)) {
+  ggplot2::ggsave(
+    file.path(dir_out, "1-A1-figure-contributions.png"), ari_res$gg_contributions,
+    width = 11, height = 6, dpi = 120, bg = "white"
+  )
+}
 
 
 ##
@@ -94,11 +107,15 @@ mcs$sim_REF   <- fct_combine_mcs_P(mcs$sim_trans, .period_type = "REF")
 mcs$sim_MON   <- fct_combine_mcs_P(mcs$sim_trans, .period_type = "MON")
 mcs$sim_ER    <- fct_combine_mcs_ER(mcs$sim_REF, mcs$sim_MON, setup$ad_annual)
 
-if (!is.null(checked$data$gain)) {
-  mcs$sim_gain <- fct_combine_mcs_R(.checked_data = checked, .sims_C = attr(mcs$sim_trans, "sims_C"))
+if (!is.null(checked$data$gain) || !is.null(checked$data$partial)) {
+  mcs$sim_gain <- fct_combine_mcs_R(
+    .checked_data = checked,
+    .sims_C = attr(mcs$sim_trans, "sims_C"), .sims_AP = attr(mcs$sim_trans, "sims_AP")
+  )
   sim_rem      <- fct_combine_mcs_REMV(.sim_gain = mcs$sim_gain, .sim_ER = mcs$sim_ER, .time = checked$data$time)
   mcs$sim_RM   <- sim_rem$sim_RM
   mcs$sim_REMV <- sim_rem$sim_REMV
+  mcs$sim_NET  <- sim_rem$sim_NET
 }
 message("\nSimulations: ", round(difftime(Sys.time(), t0, units = "secs"), 1), " s")
 
@@ -114,9 +131,12 @@ if (!is.null(mcs$sim_REMV)) {
     dplyr::arrange(match(.data$period_type, unique(mcs$sim_RM$period_type)))
   res_REMV <- fct_calc_res(mcs$sim_REMV, period_type, REMV_sim, setup$ci_alpha)
   res_ERR  <- fct_calc_res(mcs$sim_REMV, period_type, ERR_sim,  setup$ci_alpha)
+  res_NET  <- fct_calc_res(mcs$sim_NET,  period_type, NET,      setup$ci_alpha) |>
+    dplyr::arrange(match(.data$period_type, unique(mcs$sim_NET$period_type)))
   res_rem  <- dplyr::bind_rows(
     dplyr::mutate(res_RM,   period_type = paste0("RM-",   .data$period_type)),
     dplyr::mutate(res_REMV, period_type = paste0("REMV-", .data$period_type)),
+    dplyr::mutate(res_NET,  period_type = paste0("NET-",  .data$period_type)),
     dplyr::mutate(res_ERR,  period_type = paste0("ERR-",  .data$period_type))
   )
 }
@@ -140,6 +160,12 @@ mc_mean <- c(
   },
   if (!is.null(mcs$sim_REMV)) {
     with(dplyr::summarise(mcs$sim_REMV, m = mean(.data$REMV_sim), .by = "period_type"), stats::setNames(m, paste0("REMV-", period_type)))
+  },
+  if (!is.null(mcs$sim_NET)) {
+    with(dplyr::summarise(mcs$sim_NET, m = mean(.data$NET), .by = "period_type"), stats::setNames(m, paste0("NET-", period_type)))
+  },
+  if (!is.null(mcs$sim_REMV)) {
+    with(dplyr::summarise(mcs$sim_REMV, m = mean(.data$ERR_sim), .by = "period_type"), stats::setNames(m, paste0("ERR-", period_type)))
   }
 )
 gap <- round((mc_mean / ari_res$ER$E[match(names(mc_mean), ari_res$ER$period_type)] - 1) * 100, 2)
@@ -175,11 +201,12 @@ fct_forestplot_XL(
   .path_out = file.path(dir_out, "3-MCS-forestplot.xlsx")
 )
 
-## + Histograms of removals, REMV and ER + REMV ----
+## + Histograms of removals, REMV, net emissions and ER + REMV ----
 if (!is.null(mcs$sim_REMV)) {
   hist_spec <- list(
     list(sims = mcs$sim_RM,   res = res_RM,   value = rlang::quo(RM),       type = "R",    file = "RM"),
     list(sims = mcs$sim_REMV, res = res_REMV, value = rlang::quo(REMV_sim), type = "REMV", file = "REMV"),
+    list(sims = mcs$sim_NET,  res = res_NET,  value = rlang::quo(NET),      type = "NET",  file = "NET"),
     list(sims = mcs$sim_REMV, res = res_ERR,  value = rlang::quo(ERR_sim),  type = "ERR",  file = "ERR")
   )
   for (h in hist_spec) {

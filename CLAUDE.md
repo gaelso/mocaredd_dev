@@ -139,7 +139,7 @@ Spanish.
 | `inst/extdata/` | Example and template workbooks offered for download in the app. |
 | `tests/testthat/` | Unit tests. |
 | `tests/running-core-functions.R` | Interactive script that runs the whole calculation chain outside Shiny, the same way the server does. Start here to debug. |
-| `tests/running-removals.R` | Same for removals from gains: `Rscript tests/running-removals.R [workbook]` saves numbers, tables and figures to `tests/workbooks/removals/`. Fills empty gain areas with placeholders in a temp copy. |
+| `tests/running-removals.R` | Same for removals from gains and partial gains: `Rscript tests/running-removals.R [workbook]` saves numbers, tables and figures to `tests/workbooks/removals/`. Fills empty gain areas with placeholders in a temp copy. |
 | `tests/workbooks/` | Local user workbooks for testing (**gitignored**, may hold country data). |
 | `tests/experimental/`, `tests/sensitivity/` | Prototypes, not part of the package. |
 | `data-raw/` | Test templates (`test-*.xlsx`, deliberately broken ones too), country workbooks, vendoring scripts. |
@@ -162,10 +162,10 @@ is mirrored in `tests/running-core-functions.R`.
            │    ├─ fct_combine_mcs_P(.period_type = "REF" / "MON")   aggregate to reference / monitoring levels
            │    └─ fct_combine_mcs_ER()                              emission reductions per MON period
            │         └─ fct_calc_res()   median, CI, U% from simulations → fct_forestplot(), fct_histogram()
-           │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"))   removals from gains (optional, annual periods)
-           │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, ERR = ER + REMV
-           ├─ fct_gain_growth()        areas of gain growing per year and transition (used by mean2 and mcs_R)
-           ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals yet)
+           │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"), .sims_AP = attr(sim_trans, "sims_AP"))   removals from gains and partial gains (optional, annual periods)
+           │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, NET = E - RM, ERR = ER + REMV
+           ├─ fct_gain_growth()        areas of gain and partial gain growing per year and transition (used by mean2 and mcs_R)
+           ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals or partial losses yet)
            └─ fct_make_XL()            Excel export with live formulas (Approach 1 formulas follow fct_arithmetic_mean3())
 
 - **Carbon stock formulas** come from
@@ -189,7 +189,8 @@ is mirrored in `tests/running-core-functions.R`.
 | `setup` / `user_inputs` | One row: `n_iter`, `dg_ext`, `dg_pool`, `ad_annual`, `conf_level`, `digits`, `ran_seed`, `trunc_pdf` (+ `c_unit`, `c_fraction` in v1; + optional `gain_method` (`deltaC`), `growth_period` (default 20), `legacy_growth` (default TRUE) in v2). |
 | `time` / `time_periods` | `period_no`, `year_start`, `year_end`, `period_type` (`REF`, `REF1`…, `MON`, `MON1`…; empty = period not used in REF/MON). |
 | `area` or `area-loss` / `AD_lu_transitions` | One row per transition: `trans_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, `redd_activity` (`DF`, `DG`, `EN`, `EN_AF`, `EN_RE`). |
-| `area-gain` (v2, optional) | One row per area of gain (e.g. sample plot): `gain_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, optional `gain_no`, `years_partial_growth`. Used only when all periods are annual (`year_start == year_end`), else ignored with a message. |
+| `area-gain` (v2, optional) | One row per area of gain not converted again (e.g. sample plot): `gain_period`, `lu_initial`, `lu_final`, `trans_area`, `trans_se`, `trans_pdf`, optional `gain_no`, `redd_activity` (free label, e.g. `E-FF`, `E-NFF`, only used to split results). Used only when all periods are annual (`year_start == year_end`), else ignored with a message. |
+| `area-partial` (v2, optional) | One row per area gained then lost before reaching the stock of the gained land use: `partial_period` (year of gain), `lu_initial`, `lu_gain`, `lu_final` (after the loss), `partial_years_growth` (whole number \>= 1), `partial_area`, `partial_se`, `partial_pdf`, optional `partial_no`. Annual periods only, like `area-gain`. |
 | `carbon` / `c_stocks` | One row per land use × element: `c_period` (`ALL` or a period), `c_lu`, `c_element` (`AGB`, `BGB`, `DW`, `LI`, `SOC`, `ALL`, `RS`, `CF`, `DG_ratio`), `c_unit` (`DM`, `C`, `ratio`), `c_value`, `c_se`, `c_pdf`. |
 
 Key rules: - **v2 IDs are built from labels** with `label2id()` (lower
@@ -204,22 +205,105 @@ the ratio applies to. - Code that strips `dg_ext` must handle `NA`
 one global `carbon` row in v2. It’s required when any element is in
 `DM`. - `ad_annual`: is activity data already annual (TRUE), or a total
 over the period? - **Removals from gains** (annual periods only): - An
-area gained in year y grows from y to y + growth_period − 1, or for
-`years_partial_growth` years (capped at growth_period) if it was
-converted again. Empty or 0 = full growth (Excel shows empty cells as
-0). - `setup$legacy_growth` (optional, default TRUE): gains of years
-with an empty `period_type` keep growing in REF and MON years. FALSE:
-they’re dropped. - Each year, the areas of the same transition are
-summed (SE = √Σ SE²). - RF = (C_final − C_initial) / growth_period ×
-44/12. Removals are positive. - RM levels are the mean of a period’s
-years. REMV = RM_MON − RM_REF, and ERR = ER + REMV. - Result rows
-`RM-<type>`, `REMV-<MON>`, `ERR-<MON>` are added to `ari_res$ER`, the
-insight table and `res_ER3`. - No Approach 1 uncertainty for removals
-(NA). The MCS reuse the emission carbon stock simulations, so ER and
-REMV stay correlated. - Not yet in
-[`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md)
+area of `area-gain` gained in year y grows from y to y + growth_period
+− 1. - An area of `area-partial` gained in year y grows from y to y +
+`partial_years_growth` − 1 (capped at growth_period) and is lost in year
+y + `partial_years_growth`.
+[`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md)
+adds `n_growth`, `loss_year` and `loss_period` (NA when the loss is
+after the last year: only the growth counts). - `setup$legacy_growth`
+(optional, default TRUE): gains of years with an empty `period_type`
+keep growing in REF and MON years. FALSE: they’re dropped. - Each year,
+the areas of the same transition are summed (SE = √Σ SE²). Partial gains
+use the pair `lu_initial` → `lu_gain`. - RF = (C_gain − C_initial) /
+growth_period × 44/12. Removals are positive. - **Loss of a partial
+gain**: E = A × (n_growth × RF − C_final × 44/12), the carbon
+accumulated during the years of growth minus the stock of the land use
+after the loss (formula set by the maintainer: `C_initial` is not added
+back). It is added to the emissions of the loss year with
+`redd_activity = "PL"`, so it is in the REF and MON levels and in ER. -
+RM levels are the mean of a period’s years. REMV = RM_MON − RM_REF, NET
+= E − RM, and ERR = ER + REMV = NET_REF − NET_MON. - Result rows
+`RM-<type>`, `REMV-<MON>`, `NET-<type>`, `ERR-<MON>` are added to
+`ari_res$ER`, the insight table and `res_ER3`. - Approach 1: areas of
+gain and partial gain are inputs of the delta method in
+[`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
+(keys `AG..<id>`), so removals, NET and ERR have se and U%. The MCS
+reuse the emission carbon stock simulations (`sims_C`) and the simulated
+partial areas (`sims_AP`), so ER, REMV and a plot’s growth and loss stay
+correlated. - `ari_res$contributions` and `ari_res$gg_contributions`:
+emissions and removals per year and source (DF, DG, partial loss, gain
+labels, partial gain). - With annual periods, a year with an empty
+`period_type` may have no loss rows. - Not yet in
+[`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md),
+[`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md)
 or
-[`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md).
+[`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md)
+(they ignore removals and partial losses).
+
+- **Rounding** (so that Approach 1 means equal a spreadsheet’s to the
+  last decimal):
+  - [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
+    rounds the means at `setup$digits` after **each operation**, with
+    `.round_xl()` (`R/utils-round.R`): half away from zero, as `ROUND()`
+    in Excel. Base [`round()`](https://rdrr.io/r/base/Round.html) rounds
+    half to even and must not be used there.
+  - Order of operations: BGB = AGB × RS, AGB + BGB, × CF; stock change;
+    EF (× 44/12); E = AD × EF; sums per period; levels (sum / years);
+    differences. Removals: stock change; growth rate (× 44/12 /
+    growth_period); R = A × RF per area of gain. Partial loss: n_growth
+    × R − A × (C_final × 44/12).
+  - The functions take a rounding function `rd`: `rd_digits` for the
+    means, `identity` for the derivatives of the “input once” method
+    (rounding would hide the small changes they measure). se, U% and
+    bounds are rounded at the end.
+  - `setup$z_score` is rounded at `setup$digits` too.
+  - The MCS calculation steps use `setup$digits` (no hard-coded 3).
+    Results of
+    [`fct_calc_res()`](https://openforis.github.io/mocaredd/reference/fct_calc_res.md)
+    and levels of
+    [`fct_combine_mcs_P()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_P.md)
+    are whole numbers.
+  - [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md)
+    does not round: its means differ from
+    [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
+    by about 1e-6.
+- **Approach 1 uncertainty** has two methods in
+  [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
+  chosen with `.input_once` (app: checkbox `ari_input_once` in the first
+  accordion):
+  - `FALSE` (default), **row by row, as in a spreadsheet**. The IPCC
+    equations are applied to each operation with U% rounded at
+    `setup$digits`: product `sqrt(sum(U^2))`, sum or difference
+    `sqrt(sum((x * U)^2)) / |total|`, constant unchanged. Order: inputs;
+    carbon stock per land use (the formula is evaluated on (value, U%)
+    pairs, e.g. BGB = AGB \* RS, AGB + BGB, \* CF); stock change, EF and
+    emissions per row; sums per year; levels; differences of levels.
+    Terms are taken as independent, so a value used in several rows
+    counts each time (carbon stock of a land use, CF). The reference is
+    the maintainer’s Excel workbook (KEN `CALC-CARBON` / `CALC-LOSS` /
+    `CALC-GAIN` / `CALC-FREL` tabs): the loss side matches it to the
+    last decimal.
+  - Removals row by row: removals of a year = removals of the previous
+    year + gains of the year (chained, as a cumulative sum). In a level
+    (mean of its years), an area of gain counts once, weighted by its
+    number of years of growth in the level:
+    `sqrt(sum((n * R * U)^2)) / |sum(n * R)|` over the gains of each
+    year and each area of partial gain (the carbon stocks still count
+    per row). REMV, NET and ERR = differences of levels taken as
+    independent.
+  - Loss of a partial gain row by row: each year of growth and the final
+    stock are terms of the difference.
+  - Degradation with `DG_ratio`, between a land use and its degraded
+    land use: the stock change is one product,
+    `(1 - ratio) * intact stock`, not a difference of two stocks that
+    both hold the intact stock (else U% is far too high).
+  - `TRUE`, **every input counted once**: numeric derivatives over the
+    inputs (delta method). Close to the simulations; the Monte Carlo
+    comparison tests use this method.
+  - The two methods give the same means. They give the same U% when no
+    input is shared (tested). Differing from the simulations is accepted
+    for the default.
 
 ### Input checks (`fct_checkinput()`)
 
@@ -229,8 +313,8 @@ at the first failed step. Each table check returns `NULL` (pass) or a
 text locating the first problem, e.g.
 `first problem: col: c_lu, row: 6, value: empty`. Rows are **Excel row
 numbers**: the header is row 1. Problems are passed to `failed_tables()`
-**by name** (`setup =`, `time =`, `area =`, `carbon =`), never by
-position. All output goes through
+**by name** (`setup =`, `time =`, `area =`, `carbon =`, `landuse =`,
+`gain =`, `partial =`), never by position. All output goes through
 [`message()`](https://rdrr.io/r/base/message.html); the server captures
 it for the console shown in the app.
 
@@ -344,112 +428,32 @@ Rscript -e 'pkgload::load_all(".", quiet = TRUE); r <- fct_checkinput(.path = "i
 
 ------------------------------------------------------------------------
 
-## 7. Future implementation: partial loss of gains (not implemented yet)
+## 7. Future implementation: removals and partial losses in the other outputs
 
-Some countries (e.g. the Kenya FRL workbook in `data-raw/`) record
-losses of forest that was **gained recently** (plantation on cropland,
-natural regrowth, canopy class increase), then cut or degraded. Such a
-plot never reached the full carbon stock of its land use, so only the
-carbon accumulated since the gain is lost. A first version was built and
-reverted; follow this design when the work is picked up again.
+Removals and partial gains (section 3) are implemented in
+[`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md),
+[`fct_gain_growth()`](https://openforis.github.io/mocaredd/reference/fct_gain_growth.md),
+[`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
+the Monte Carlo chain and the app. Still to do, following the same
+formulas:
 
-### Inputs (template v2 only, all optional)
-
-| Tab | Column | Content |
-|----|----|----|
-| `setup` | `DF_in_AF` | `TRUE` turns partial loss on. May be typed as text `"TRUE"`: convert. |
-| `setup` | `growth_period` | Years to reach the full stock of the gained land use (e.g. 20). Required, \> 0, when partial loss is used. |
-| `area` | `plot_id` | Sample plot of the loss. Empty = normal loss. |
-| `area` | `years_growth` | Years between the gain and the loss. Required, \>= 0, when `plot_id` is filled. |
-| `gain` (new tab) | `plot_id`, `lu_initial`, `lu_final` | One row per gain of a sample plot. Other columns (`year_start`, `year_end`, `gain_area`…) are ignored here. |
-
-Activity data stay in `area` (`trans_area`, `trans_se`): `gain` only
-gives the land use before the gain. Partial loss applies to **any**
-linked row (DF and DG).
-
-### Method
-
-1.  **Link** each `area` row with a `plot_id` to the `gain` row with the
-    same `plot_id` **and** `gain$lu_final == area$lu_initial` (compare
-    IDs with `label2id()`). A plot can have several successive gains
-    (open → moderate → dense), so plot ID alone is not unique. Exactly
-    one match is required.
-2.  **Land use before the gain** = `label2id(gain$lu_initial)` of the
-    match. It must have carbon stocks.
-3.  **Share of the gain lost**:
-    `pl_ratio = min(years_growth, growth_period) / growth_period`.
-4.  **Emission factor** (growth only, as decided by the maintainer):
-    `EF = pl_ratio * (C_initial - C_before) * 44/12`,
-    i.e. `years_growth` times the growth rate
-    `(C_initial - C_before) / growth_period`. `lu_final` is not used.
-5.  **Uncertainty**: `C_initial` and `C_before` are model inputs like
-    any carbon stock, `pl_ratio` is a constant.
-    - Approach 1
-      ([`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md),
-      Excel export): `dC_se = pl_ratio * sqrt(C_i_se^2 + C_b_se^2)`.
-    - Delta method
-      ([`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
-      [`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md)):
-      use `C_of(lu_before)` in the transition function, the jacobian
-      handles shared stocks.
-    - Monte Carlo
-      ([`fct_combine_mcs_E()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_E.md)):
-      join the **same simulated** `c_stock` of the land use before the
-      gain (`c_stock_b`), so correlations with other transitions using
-      that land use are kept.
-
-### Where to change the code
-
-- [`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md):
-  - Read the optional `gain` tab (like `landuse`), add `gain` to
-    `table_labels` and to the returned `data`.
-  - Column and type checks only for the optional columns that are
-    present (`plot_id`: text or whole number, convert to text with
-    [`format()`](https://rdrr.io/r/base/format.html), not
-    [`as.integer()`](https://rdrr.io/r/base/integer.html), which fails
-    above 2^31).
-  - `trans_id` gets `*<plot_id>` on linked rows: the Kenya file has
-    several rows with the same period and land uses that only differ by
-    plot.
-  - Step 7 cross checks, each locating the first problem cell (missing /
-    ambiguous link, land use before gain empty or without carbon, empty
-    `years_growth`, `growth_period` \<= 0).
-  - Add `area$lu_before_id` and `area$pl_ratio` (NA when not a partial
-    loss) so the calculation functions only read these two columns.
-- [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md),
-  [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md),
-  [`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md),
-  [`fct_combine_mcs_E()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_E.md):
-  switch the stock difference on `!is.na(pl_ratio)`. Default the two
-  columns to NA when absent so older checked objects still work.
-- [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md):
-  partial loss EFs depend on the row, not only on the land use pair. Key
-  them `PL*<lu_initial>*<lu_before>*<pl_ratio>`, add columns
-  `lu_before_id`, `C_b`, `C_b_se`, `years_growth` (link to the `area`
-  cell) and
-  `pl_ratio = MIN(years_growth, growth_period) / growth_period` (link to
-  `setup`). `sims_lu()` must also look in `c_stock_b` for land uses only
-  found before a gain.
-
-### Tests and pitfalls
-
-- Build a synthetic workbook from `mocaredd-templatev2-simple.xlsx` in a
-  testthat helper (add the setup / area columns and a `gain` tab with
-  `openxlsx2`). Never put country data in tests. Useful checks: a row
-  going back to its land use before the gain has
-  `E_partial = pl_ratio * E_full`; `years_growth > growth_period` gives
-  the full loss; MC means match Approach 1; the 4 `inst/extdata`
-  workbooks give identical results before and after.
-- Kenya workbook state when this was studied: the partial-loss rows had
-  `trans_area = 0`, `area$years_growth` matched gain
-  `year_end - year_start` for only 2 of 19 rows, `DF_in_AF` was typed as
-  text, and the `setup` tab had trailing empty rows (readxl reads them
-  as NA rows and the “exactly one row” check fails; openxlsx2 reads them
-  as blank text in
-  [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md)’s
-  `xl_map_table()`).
+- [`fct_sensitivity2()`](https://openforis.github.io/mocaredd/reference/fct_sensitivity2.md):
+  add the partial-loss emissions (same transition function as
+  `partial_E()` in
+  [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md))
+  and, later, removals as outputs. Until then the sensitivity tab shows
+  emissions without partial losses.
 - [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md)
-  / the Excel export treat transitions as independent, so their SEs
-  differ from
-  [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
-  (this predates partial loss).
+  and
+  [`fct_make_XL()`](https://openforis.github.io/mocaredd/reference/fct_make_XL.md):
+  partial-loss EFs depend on the row (`n_growth`), not only on the land
+  use pair. Key them per partial row and link `n_growth` and
+  `growth_period` to the input cells. They treat transitions as
+  independent, so their SEs differ from
+  [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md).
+- Legacy gains before the first year of the `time` table
+  (e.g. plantations of the previous 10 years still growing) are not
+  supported: `gain_period` and `partial_period` must be in `time`.
+- Tests build a synthetic workbook from
+  `mocaredd-templatev2-simple.xlsx` (`make_gain_xlsx()` in
+  `tests/testthat/test-removals.R`). Never put country data in tests.

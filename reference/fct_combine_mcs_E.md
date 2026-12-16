@@ -1,6 +1,15 @@
 # Generate and propagate Monte Carlo Simulations based on a template input file.
 
-TBD
+Simulates activity data and carbon elements, calculates the carbon stock
+of each land use, the emission factor of each land use transition and
+its emissions (\\E = AD \times EF\\) for each simulation.
+
+With the optional `area-partial` tab (annual time periods), the loss of
+each area of partial gain is added in its year of loss, with REDD+
+activity `"PL"`: \\E = AD \times (n\\growth / growth\\period \times
+(C\_{gain} - C\_{initial}) - C\_{final}) \times 44/12\\, the carbon
+accumulated during the years of growth minus the carbon stock of the
+land use after the loss.
 
 ## Usage
 
@@ -23,7 +32,9 @@ fct_combine_mcs_E(.checked_data)
 A data frame with Monte Carlo simulations of CO2 emissions for each land
 use transition, REDD+ activity or emission reductions level. Its
 attribute `"sims_C"` has the carbon stock simulations of every land use
-(`lu_id`, `sim_no`, `c_stock`), used for removals by
+(`lu_id`, `sim_no`, `c_stock`) and its attribute `"sims_AP"` the
+simulated areas of partial gain (`partial_id`, `sim_no`, `AD`; `NULL`
+without partial gains). Both are used for removals by
 [`fct_combine_mcs_R()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_R.md).
 
 ## Examples

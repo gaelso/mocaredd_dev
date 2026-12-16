@@ -10,6 +10,9 @@ calculates for each simulation:
 - the increase in removals of each monitoring period: \\REMV =
   RM\_{MON} - RM\_{REF}\\,
 
+- the net emissions of the reference period and of each monitoring
+  period: \\NET = E - RM\\,
+
 - the total emission reductions and removals: \\ERR = ER + REMV\\, with
   the emission reductions of the same simulation
   ([`fct_combine_mcs_ER()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_ER.md)).
@@ -40,9 +43,10 @@ fct_combine_mcs_REMV(.sim_gain, .sim_ER, .time)
 ## Value
 
 A list with `sim_RM` (columns `sim_no`, `period_type`, `RM`: removal
-levels of the REF and MON periods) and `sim_REMV` (columns `sim_no`,
+levels of the REF and MON periods), `sim_REMV` (columns `sim_no`,
 `period_type` (MON periods), `RM_R`, `RM`, `REMV_sim`, `ER_sim`,
-`ERR_sim`).
+`ERR_sim`) and `sim_NET` (columns `sim_no`, `period_type`, `E`, `RM`,
+`NET`: net emissions of the REF and MON periods).
 
 ## Examples
 

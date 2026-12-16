@@ -30,13 +30,23 @@ In template v2, losses can be in tab `area` or `area-loss`. The optional
 tab `area-gain` lists areas of gain (one row per gain, e.g. per sample
 plot), with columns `gain_period`, `lu_initial`, `lu_final`,
 `trans_area`, `trans_se`, `trans_pdf` and the optional `gain_no` (ID),
-`years_partial_growth` and `trans_pdf_a/b/c`. The optional `setup`
-columns `gain_method` (default `"deltaC"`), `growth_period` (default 20
-years) and `legacy_growth` (default `TRUE`: gains of years outside REF
-and MON keep growing in REF and MON; `FALSE`: they are not used) set how
-removals are calculated. Gains are only used when all time periods are
-annual (`year_start == year_end`): otherwise the tab is ignored, with a
-message.
+`redd_activity` (a label, e.g. `E-FF`) and `trans_pdf_a/b/c`. These
+gains are not converted again within the time periods. The optional tab
+`area-partial` lists areas of partial gain: areas gained then lost
+before reaching the carbon stock of the gained land use, with columns
+`partial_period` (year of gain), `lu_initial`, `lu_gain` (land use the
+gain is growing towards), `lu_final` (land use after the loss),
+`partial_years_growth` (years of growth before the loss),
+`partial_area`, `partial_se`, `partial_pdf` and the optional
+`partial_no` (ID) and `partial_pdf_a/b/c`. The loss happens in year
+`partial_period + partial_years_growth`. The optional `setup` columns
+`gain_method` (default `"deltaC"`), `growth_period` (default 20 years)
+and `legacy_growth` (default `TRUE`: gains of years outside REF and MON
+keep growing in REF and MON; `FALSE`: they are not used) set how
+removals are calculated. Gains and partial gains are only used when all
+time periods are annual (`year_start == year_end`): otherwise the tabs
+are ignored, with a message. With annual periods, a year with an empty
+`period_type` may have no loss.
 
 Each check emits a [`message()`](https://rdrr.io/r/base/message.html),
 so results can be captured outside the function with
@@ -106,12 +116,17 @@ A list with four elements:
   absent, else a tibble with `lu_name`, `lu_id` and `lu_order`) and
   `gain` (`NULL` if there is no `area-gain` tab or time periods are not
   annual, else the gains with `lu_initial_id`, `lu_final_id` and
-  `gain_id`).
+  `gain_id`) and `partial` (`NULL` if there is no `area-partial` tab or
+  time periods are not annual, else the partial gains with
+  `lu_initial_id`, `lu_gain_id`, `lu_final_id`, `partial_id`,
+  `gain_year`, `n_growth` (years of growth, capped at `growth_period`),
+  `loss_year` and `loss_period` (`NA` when the loss is after the last
+  year)).
 
 - `sheets`:
 
-  List with the tab names used: `area` (e.g. `"area-loss"`) and `gain`
-  (`NA` if gains are not used).
+  List with the tab names used: `area` (e.g. `"area-loss"`), `gain` and
+  `partial` (`NA` if not used).
 
 The function throws an error (via
 [`stop()`](https://rdrr.io/r/base/stop.html)) only for unrecoverable

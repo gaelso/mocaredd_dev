@@ -1,7 +1,8 @@
 # Generate and propagate Monte Carlo Simulations of removals from gains
 
-Simulates the area of each gain of the optional `area-gain` tab, then,
-for each simulation, follows the growth rules of
+Simulates the area of each gain of the optional `area-gain` tab, adds
+the simulated areas of partial gain (`area-partial` tab), then, for each
+simulation, follows the growth rules of
 [`fct_gain_growth()`](https://openforis.github.io/mocaredd/reference/fct_gain_growth.md):
 each year, the simulated areas still growing are summed per land use
 transition and multiplied by the removal factor of the transition:
@@ -14,6 +15,9 @@ simulations (attribute `"sims_C"` of the output of
 so a land use has the same simulated carbon stock in emissions and
 removals and the correlation between emission reductions and removals is
 kept. A simulated area of gain is the same in all its years of growth.
+Areas of partial gain are not simulated again either (attribute
+`"sims_AP"`): an area has the same simulated value in its years of
+growth and in its year of loss.
 
 Time periods are annual (checked by
 [`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md)).
@@ -21,7 +25,7 @@ Time periods are annual (checked by
 ## Usage
 
 ``` r
-fct_combine_mcs_R(.checked_data, .sims_C)
+fct_combine_mcs_R(.checked_data, .sims_C, .sims_AP = NULL)
 ```
 
 ## Arguments
@@ -30,7 +34,8 @@ fct_combine_mcs_R(.checked_data, .sims_C)
 
   The list returned by
   [`fct_checkinput()`](https://openforis.github.io/mocaredd/reference/fct_checkinput.md),
-  with gains in `.checked_data$data$gain`.
+  with gains in `.checked_data$data$gain` and partial gains in
+  `.checked_data$data$partial`.
 
 - .sims_C:
 
@@ -38,6 +43,11 @@ fct_combine_mcs_R(.checked_data, .sims_C)
   where `sim_trans` is the output of
   [`fct_combine_mcs_E()`](https://openforis.github.io/mocaredd/reference/fct_combine_mcs_E.md).
   Columns `lu_id`, `sim_no`, `c_stock`.
+
+- .sims_AP:
+
+  Simulated areas of partial gain: `attr(sim_trans, "sims_AP")`. Columns
+  `partial_id`, `sim_no`, `AD`. Needed when the input has partial gains.
 
 ## Value
 
@@ -71,6 +81,9 @@ checked <- fct_checkinput(.path = path)
 sim_trans <- fct_combine_mcs_E(.checked_data = checked)
 
 ## No 'area-gain' tab in this template: NULL
-fct_combine_mcs_R(.checked_data = checked, .sims_C = attr(sim_trans, "sims_C"))
+fct_combine_mcs_R(
+  .checked_data = checked,
+  .sims_C = attr(sim_trans, "sims_C"), .sims_AP = attr(sim_trans, "sims_AP")
+)
 #> NULL
 ```

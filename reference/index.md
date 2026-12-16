@@ -3,7 +3,7 @@
 ## All functions
 
 - [`fct_arithmetic_mean2()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean2.md)
-  : Calculate emissions and IPCC Tier 1 uncertainty from arithmetic
+  : Calculate emissions and IPCC Approach 1 uncertainty from arithmetic
   means
 - [`fct_arithmetic_mean3()`](https://openforis.github.io/mocaredd/reference/fct_arithmetic_mean3.md)
   : Calculate emissions and IPCC Approach 1 uncertainty from arithmetic

@@ -5,6 +5,8 @@ the removal level of the reference period and of each monitoring period:
 mean of the annual removals of their years (RM),
 the increase in removals of each monitoring period:
 \(REMV = RM_{MON} - RM_{REF}\),
+the net emissions of the reference period and of each monitoring period:
+\(NET = E - RM\),
 the total emission reductions and removals: \(ERR = ER + REMV\), with
 the emission reductions of the same simulation (fct_combine_mcs_ER()).
 
@@ -14,6 +16,8 @@ the removal level of the reference period and of each monitoring period:
 mean of the annual removals of their years (RM),
 the increase in removals of each monitoring period:
 \(REMV = RM_{MON} - RM_{REF}\),
+the net emissions of the reference period and of each monitoring period:
+\(NET = E - RM\),
 the total emission reductions and removals: \(ERR = ER + REMV\), with
 the emission reductions of the same simulation (fct_combine_mcs_ER()).
 
@@ -60,6 +64,8 @@ each simulation:</p><ul><li><p>the removal level of the reference period and of 
 mean of the annual removals of their years (<code>RM</code>),</p></li>
 <li><p>the increase in removals of each monitoring period:
 \(REMV = RM_{MON} - RM_{REF}\),</p></li>
+<li><p>the net emissions of the reference period and of each monitoring period:
+\(NET = E - RM\),</p></li>
 <li><p>the total emission reductions and removals: \(ERR = ER + REMV\), with
 the emission reductions of the same simulation (<code><a href="fct_combine_mcs_ER.html">fct_combine_mcs_ER()</a></code>).</p></li>
 </ul></div>
@@ -89,9 +95,11 @@ annual periods.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list with <code>sim_RM</code> (columns <code>sim_no</code>, <code>period_type</code>,
-<code>RM</code>: removal levels of the REF and MON periods) and <code>sim_REMV</code>
+<code>RM</code>: removal levels of the REF and MON periods), <code>sim_REMV</code>
 (columns <code>sim_no</code>, <code>period_type</code> (MON periods), <code>RM_R</code>,
-<code>RM</code>, <code>REMV_sim</code>, <code>ER_sim</code>, <code>ERR_sim</code>).</p>
+<code>RM</code>, <code>REMV_sim</code>, <code>ER_sim</code>, <code>ERR_sim</code>) and
+<code>sim_NET</code> (columns <code>sim_no</code>, <code>period_type</code>, <code>E</code>,
+<code>RM</code>, <code>NET</code>: net emissions of the REF and MON periods).</p>
     </div>
 
     <div class="section level2">

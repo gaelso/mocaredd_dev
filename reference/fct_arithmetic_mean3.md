@@ -95,12 +95,12 @@ res$c_stock
 #> 2 mountain           AGB * (1 + RS) * CF AGB * (1 + RS) * CF … 129.   32.1  40.8
 #> 3 cropland           ALL                 ALL_se                  0     0    NA  
 #> 4 evergreen_degraded DG_ratio * C_intact DG_ratio * C_intact … 124.   43.0  57.0
-#> 5 mountain_degraded  DG_ratio * C_intact DG_ratio * C_intact …  93.1  35.4  62.4
+#> 5 mountain_degraded  DG_ratio * C_intact DG_ratio * C_intact …  93.1  35.4  62.5
 res$ER
 #> # A tibble: 3 × 6
 #>   period_type         E     E_se   E_U  E_lower   E_upper
 #>   <chr>           <dbl>    <dbl> <dbl>    <dbl>     <dbl>
-#> 1 REF         21874156. 7680506.  57.8 9240847. 34507464.
-#> 2 E-MON1       7925065. 2690695.  55.8 3499266. 12350864.
-#> 3 ER-MON1     13949091. 8138183.  96.0  562972. 27335210.
+#> 1 REF         21874156. 7680506.  57.8 9239723. 34508588.
+#> 2 E-MON1       7925065. 2690695.  55.9 3498872. 12351257.
+#> 3 ER-MON1     13949091. 8138183.  96.0  561781. 27336401.
 ```

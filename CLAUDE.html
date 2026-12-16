@@ -133,7 +133,7 @@
 </tr><tr><td><code>tests/running-core-functions.R</code></td>
 <td>Interactive script that runs the whole calculation chain outside Shiny, the same way the server does. Start here to debug.</td>
 </tr><tr><td><code>tests/running-removals.R</code></td>
-<td>Same for removals from gains: <code>Rscript tests/running-removals.R [workbook]</code> saves numbers, tables and figures to <code>tests/workbooks/removals/</code>. Fills empty gain areas with placeholders in a temp copy.</td>
+<td>Same for removals from gains and partial gains: <code>Rscript tests/running-removals.R [workbook]</code> saves numbers, tables and figures to <code>tests/workbooks/removals/</code>. Fills empty gain areas with placeholders in a temp copy.</td>
 </tr><tr><td><code>tests/workbooks/</code></td>
 <td>Local user workbooks for testing (<strong>gitignored</strong>, may hold country data).</td>
 </tr><tr><td>
@@ -154,10 +154,10 @@
        │    ├─ fct_combine_mcs_P(.period_type = "REF" / "MON")   aggregate to reference / monitoring levels
        │    └─ fct_combine_mcs_ER()                              emission reductions per MON period
        │         └─ fct_calc_res()   median, CI, U% from simulations → fct_forestplot(), fct_histogram()
-       │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"))   removals from gains (optional, annual periods)
-       │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, ERR = ER + REMV
-       ├─ fct_gain_growth()        areas of gain growing per year and transition (used by mean2 and mcs_R)
-       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals yet)
+       │    └─ fct_combine_mcs_R(.sims_C = attr(sim_trans, "sims_C"), .sims_AP = attr(sim_trans, "sims_AP"))   removals from gains and partial gains (optional, annual periods)
+       │         └─ fct_combine_mcs_REMV()   removal levels RM, REMV = RM_MON - RM_REF, NET = E - RM, ERR = ER + REMV
+       ├─ fct_gain_growth()        areas of gain and partial gain growing per year and transition (used by mean2 and mcs_R)
+       ├─ fct_sensitivity2()       delta-method sensitivity → fct_tornado() (no removals or partial losses yet)
        └─ fct_make_XL()            Excel export with live formulas (Approach 1 formulas follow fct_arithmetic_mean3())</code></pre>
 <ul><li>
 <strong>Carbon stock formulas</strong> come from <code><a href="reference/fct_make_formula2.html">fct_make_formula2()</a></code> (value) and <code><a href="reference/fct_make_formula_U.html">fct_make_formula_U()</a></code> (Approach 1 uncertainty), e.g. <code>AGB * (1 + RS) * CF + DW</code>. They are strings evaluated with <code>eval(parse())</code> for each simulation.</li>
@@ -183,16 +183,42 @@
 <td>One row per transition: <code>trans_period</code>, <code>lu_initial</code>, <code>lu_final</code>, <code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code>, <code>redd_activity</code> (<code>DF</code>, <code>DG</code>, <code>EN</code>, <code>EN_AF</code>, <code>EN_RE</code>).</td>
 </tr><tr><td>
 <code>area-gain</code> (v2, optional)</td>
-<td>One row per area of gain (e.g. sample plot): <code>gain_period</code>, <code>lu_initial</code>, <code>lu_final</code>, <code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code>, optional <code>gain_no</code>, <code>years_partial_growth</code>. Used only when all periods are annual (<code>year_start == year_end</code>), else ignored with a message.</td>
+<td>One row per area of gain not converted again (e.g. sample plot): <code>gain_period</code>, <code>lu_initial</code>, <code>lu_final</code>, <code>trans_area</code>, <code>trans_se</code>, <code>trans_pdf</code>, optional <code>gain_no</code>, <code>redd_activity</code> (free label, e.g. <code>E-FF</code>, <code>E-NFF</code>, only used to split results). Used only when all periods are annual (<code>year_start == year_end</code>), else ignored with a message.</td>
+</tr><tr><td>
+<code>area-partial</code> (v2, optional)</td>
+<td>One row per area gained then lost before reaching the stock of the gained land use: <code>partial_period</code> (year of gain), <code>lu_initial</code>, <code>lu_gain</code>, <code>lu_final</code> (after the loss), <code>partial_years_growth</code> (whole number &gt;= 1), <code>partial_area</code>, <code>partial_se</code>, <code>partial_pdf</code>, optional <code>partial_no</code>. Annual periods only, like <code>area-gain</code>.</td>
 </tr><tr><td>
 <code>carbon</code> / <code>c_stocks</code>
 </td>
 <td>One row per land use × element: <code>c_period</code> (<code>ALL</code> or a period), <code>c_lu</code>, <code>c_element</code> (<code>AGB</code>, <code>BGB</code>, <code>DW</code>, <code>LI</code>, <code>SOC</code>, <code>ALL</code>, <code>RS</code>, <code>CF</code>, <code>DG_ratio</code>), <code>c_unit</code> (<code>DM</code>, <code>C</code>, <code>ratio</code>), <code>c_value</code>, <code>c_se</code>, <code>c_pdf</code>.</td>
-</tr></tbody></table><p>Key rules: - <strong>v2 IDs are built from labels</strong> with <code>label2id()</code> (lower case, spaces → <code>_</code>, “forest” removed). Area ID = <code>period*lu_initial*lu_final</code>. Carbon ID = <code>[period*]lu*element</code>. - <strong>Degradation</strong> has two methods: - <strong>C stock difference</strong> between the intact and degraded land uses. <code>dg_ext</code> may be empty. - <strong><code>DG_ratio</code> rows</strong>: <code>dg_ext</code> (e.g. <code>"degraded"</code>) is removed from a degraded land use’s name to find its intact land use, and <code>dg_pool</code> sets which pools the ratio applies to. - Code that strips <code>dg_ext</code> must handle <code>NA</code> (stringr fails when the pattern is <code>NA</code>). - <code>CF</code> (carbon fraction) is one global <code>carbon</code> row in v2. It’s required when any element is in <code>DM</code>. - <code>ad_annual</code>: is activity data already annual (TRUE), or a total over the period? - <strong>Removals from gains</strong> (annual periods only): - An area gained in year y grows from y to y + growth_period − 1, or for <code>years_partial_growth</code> years (capped at growth_period) if it was converted again. Empty or 0 = full growth (Excel shows empty cells as 0). - <code>setup$legacy_growth</code> (optional, default TRUE): gains of years with an empty <code>period_type</code> keep growing in REF and MON years. FALSE: they’re dropped. - Each year, the areas of the same transition are summed (SE = √Σ SE²). - RF = (C_final − C_initial) / growth_period × 44/12. Removals are positive. - RM levels are the mean of a period’s years. REMV = RM_MON − RM_REF, and ERR = ER + REMV. - Result rows <code>RM-&lt;type&gt;</code>, <code>REMV-&lt;MON&gt;</code>, <code>ERR-&lt;MON&gt;</code> are added to <code>ari_res$ER</code>, the insight table and <code>res_ER3</code>. - No Approach 1 uncertainty for removals (NA). The MCS reuse the emission carbon stock simulations, so ER and REMV stay correlated. - Not yet in <code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code> or <code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code>.</p>
-</div>
+</tr></tbody></table><p>Key rules: - <strong>v2 IDs are built from labels</strong> with <code>label2id()</code> (lower case, spaces → <code>_</code>, “forest” removed). Area ID = <code>period*lu_initial*lu_final</code>. Carbon ID = <code>[period*]lu*element</code>. - <strong>Degradation</strong> has two methods: - <strong>C stock difference</strong> between the intact and degraded land uses. <code>dg_ext</code> may be empty. - <strong><code>DG_ratio</code> rows</strong>: <code>dg_ext</code> (e.g. <code>"degraded"</code>) is removed from a degraded land use’s name to find its intact land use, and <code>dg_pool</code> sets which pools the ratio applies to. - Code that strips <code>dg_ext</code> must handle <code>NA</code> (stringr fails when the pattern is <code>NA</code>). - <code>CF</code> (carbon fraction) is one global <code>carbon</code> row in v2. It’s required when any element is in <code>DM</code>. - <code>ad_annual</code>: is activity data already annual (TRUE), or a total over the period? - <strong>Removals from gains</strong> (annual periods only): - An area of <code>area-gain</code> gained in year y grows from y to y + growth_period − 1. - An area of <code>area-partial</code> gained in year y grows from y to y + <code>partial_years_growth</code> − 1 (capped at growth_period) and is lost in year y + <code>partial_years_growth</code>. <code><a href="reference/fct_checkinput.html">fct_checkinput()</a></code> adds <code>n_growth</code>, <code>loss_year</code> and <code>loss_period</code> (NA when the loss is after the last year: only the growth counts). - <code>setup$legacy_growth</code> (optional, default TRUE): gains of years with an empty <code>period_type</code> keep growing in REF and MON years. FALSE: they’re dropped. - Each year, the areas of the same transition are summed (SE = √Σ SE²). Partial gains use the pair <code>lu_initial</code> → <code>lu_gain</code>. - RF = (C_gain − C_initial) / growth_period × 44/12. Removals are positive. - <strong>Loss of a partial gain</strong>: E = A × (n_growth × RF − C_final × 44/12), the carbon accumulated during the years of growth minus the stock of the land use after the loss (formula set by the maintainer: <code>C_initial</code> is not added back). It is added to the emissions of the loss year with <code>redd_activity = "PL"</code>, so it is in the REF and MON levels and in ER. - RM levels are the mean of a period’s years. REMV = RM_MON − RM_REF, NET = E − RM, and ERR = ER + REMV = NET_REF − NET_MON. - Result rows <code>RM-&lt;type&gt;</code>, <code>REMV-&lt;MON&gt;</code>, <code>NET-&lt;type&gt;</code>, <code>ERR-&lt;MON&gt;</code> are added to <code>ari_res$ER</code>, the insight table and <code>res_ER3</code>. - Approach 1: areas of gain and partial gain are inputs of the delta method in <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code> (keys <code>AG..&lt;id&gt;</code>), so removals, NET and ERR have se and U%. The MCS reuse the emission carbon stock simulations (<code>sims_C</code>) and the simulated partial areas (<code>sims_AP</code>), so ER, REMV and a plot’s growth and loss stay correlated. - <code>ari_res$contributions</code> and <code>ari_res$gg_contributions</code>: emissions and removals per year and source (DF, DG, partial loss, gain labels, partial gain). - With annual periods, a year with an empty <code>period_type</code> may have no loss rows. - Not yet in <code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code>, <code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code> or <code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code> (they ignore removals and partial losses).</p>
+<ul><li>
+<strong>Rounding</strong> (so that Approach 1 means equal a spreadsheet’s to the last decimal):
+<ul><li>
+<code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code> rounds the means at <code>setup$digits</code> after <strong>each operation</strong>, with <code>.round_xl()</code> (<code>R/utils-round.R</code>): half away from zero, as <code>ROUND()</code> in Excel. Base <code><a href="https://rdrr.io/r/base/Round.html" class="external-link">round()</a></code> rounds half to even and must not be used there.</li>
+<li>Order of operations: BGB = AGB × RS, AGB + BGB, × CF; stock change; EF (× 44/12); E = AD × EF; sums per period; levels (sum / years); differences. Removals: stock change; growth rate (× 44/12 / growth_period); R = A × RF per area of gain. Partial loss: n_growth × R − A × (C_final × 44/12).</li>
+<li>The functions take a rounding function <code>rd</code>: <code>rd_digits</code> for the means, <code>identity</code> for the derivatives of the “input once” method (rounding would hide the small changes they measure). se, U% and bounds are rounded at the end.</li>
+<li>
+<code>setup$z_score</code> is rounded at <code>setup$digits</code> too.</li>
+<li>The MCS calculation steps use <code>setup$digits</code> (no hard-coded 3). Results of <code><a href="reference/fct_calc_res.html">fct_calc_res()</a></code> and levels of <code><a href="reference/fct_combine_mcs_P.html">fct_combine_mcs_P()</a></code> are whole numbers.</li>
+<li>
+<code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code> does not round: its means differ from <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code> by about 1e-6.</li>
+</ul></li>
+<li>
+<strong>Approach 1 uncertainty</strong> has two methods in <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>, chosen with <code>.input_once</code> (app: checkbox <code>ari_input_once</code> in the first accordion):
+<ul><li>
+<code>FALSE</code> (default), <strong>row by row, as in a spreadsheet</strong>. The IPCC equations are applied to each operation with U% rounded at <code>setup$digits</code>: product <code>sqrt(sum(U^2))</code>, sum or difference <code>sqrt(sum((x * U)^2)) / |total|</code>, constant unchanged. Order: inputs; carbon stock per land use (the formula is evaluated on (value, U%) pairs, e.g. BGB = AGB * RS, AGB + BGB, * CF); stock change, EF and emissions per row; sums per year; levels; differences of levels. Terms are taken as independent, so a value used in several rows counts each time (carbon stock of a land use, CF). The reference is the maintainer’s Excel workbook (KEN <code>CALC-CARBON</code> / <code>CALC-LOSS</code> / <code>CALC-GAIN</code> / <code>CALC-FREL</code> tabs): the loss side matches it to the last decimal.</li>
+<li>Removals row by row: removals of a year = removals of the previous year + gains of the year (chained, as a cumulative sum). In a level (mean of its years), an area of gain counts once, weighted by its number of years of growth in the level: <code>sqrt(sum((n * R * U)^2)) / |sum(n * R)|</code> over the gains of each year and each area of partial gain (the carbon stocks still count per row). REMV, NET and ERR = differences of levels taken as independent.</li>
+<li>Loss of a partial gain row by row: each year of growth and the final stock are terms of the difference.</li>
+<li>Degradation with <code>DG_ratio</code>, between a land use and its degraded land use: the stock change is one product, <code>(1 - ratio) * intact stock</code>, not a difference of two stocks that both hold the intact stock (else U% is far too high).</li>
+<li>
+<code>TRUE</code>, <strong>every input counted once</strong>: numeric derivatives over the inputs (delta method). Close to the simulations; the Monte Carlo comparison tests use this method.</li>
+<li>The two methods give the same means. They give the same U% when no input is shared (tested). Differing from the simulations is accepted for the default.</li>
+</ul></li>
+</ul></div>
 <div class="section level3">
 <h3 id="input-checks-fct_checkinput">Input checks (<code>fct_checkinput()</code>)<a class="anchor" aria-label="anchor" href="#input-checks-fct_checkinput"></a></h3>
-<p>The 7 steps, in order: load; column names; table sizes; data types; category values; unique IDs; cross-table consistency. The function stops at the first failed step. Each table check returns <code>NULL</code> (pass) or a text locating the first problem, e.g. <code>first problem: col: c_lu, row: 6, value: empty</code>. Rows are <strong>Excel row numbers</strong>: the header is row 1. Problems are passed to <code>failed_tables()</code> <strong>by name</strong> (<code>setup =</code>, <code>time =</code>, <code>area =</code>, <code>carbon =</code>), never by position. All output goes through <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>; the server captures it for the console shown in the app.</p>
+<p>The 7 steps, in order: load; column names; table sizes; data types; category values; unique IDs; cross-table consistency. The function stops at the first failed step. Each table check returns <code>NULL</code> (pass) or a text locating the first problem, e.g. <code>first problem: col: c_lu, row: 6, value: empty</code>. Rows are <strong>Excel row numbers</strong>: the header is row 1. Problems are passed to <code>failed_tables()</code> <strong>by name</strong> (<code>setup =</code>, <code>time =</code>, <code>area =</code>, <code>carbon =</code>, <code>landuse =</code>, <code>gain =</code>, <code>partial =</code>), never by position. All output goes through <code><a href="https://rdrr.io/r/base/message.html" class="external-link">message()</a></code>; the server captures it for the console shown in the app.</p>
 <hr></div>
 </div>
 <div class="section level2">
@@ -252,75 +278,15 @@ Base R is fine for small scalar logic (<code>if</code>, <code>is.na</code>, <cod
 <code><a href="reference/fct_make_mcs.html">fct_make_mcs()</a></code> supports <code>normal</code> (optionally truncated at 0 with <code>trunc_pdf</code>) and <code>beta</code>. Other PDFs aren’t implemented yet.</li>
 </ul><hr></div>
 <div class="section level2">
-<h2 id="id_7-future-implementation-partial-loss-of-gains-not-implemented-yet">7. Future implementation: partial loss of gains (not implemented yet)<a class="anchor" aria-label="anchor" href="#id_7-future-implementation-partial-loss-of-gains-not-implemented-yet"></a></h2>
-<p>Some countries (e.g. the Kenya FRL workbook in <code>data-raw/</code>) record losses of forest that was <strong>gained recently</strong> (plantation on cropland, natural regrowth, canopy class increase), then cut or degraded. Such a plot never reached the full carbon stock of its land use, so only the carbon accumulated since the gain is lost. A first version was built and reverted; follow this design when the work is picked up again.</p>
-<div class="section level3">
-<h3 id="inputs-template-v2-only-all-optional">Inputs (template v2 only, all optional)<a class="anchor" aria-label="anchor" href="#inputs-template-v2-only-all-optional"></a></h3>
-<table class="table"><colgroup><col width="33%"><col width="33%"><col width="33%"></colgroup><thead><tr><th>Tab</th>
-<th>Column</th>
-<th>Content</th>
-</tr></thead><tbody><tr><td><code>setup</code></td>
-<td><code>DF_in_AF</code></td>
-<td>
-<code>TRUE</code> turns partial loss on. May be typed as text <code>"TRUE"</code>: convert.</td>
-</tr><tr><td><code>setup</code></td>
-<td><code>growth_period</code></td>
-<td>Years to reach the full stock of the gained land use (e.g. 20). Required, &gt; 0, when partial loss is used.</td>
-</tr><tr><td><code>area</code></td>
-<td><code>plot_id</code></td>
-<td>Sample plot of the loss. Empty = normal loss.</td>
-</tr><tr><td><code>area</code></td>
-<td><code>years_growth</code></td>
-<td>Years between the gain and the loss. Required, &gt;= 0, when <code>plot_id</code> is filled.</td>
-</tr><tr><td>
-<code>gain</code> (new tab)</td>
-<td>
-<code>plot_id</code>, <code>lu_initial</code>, <code>lu_final</code>
-</td>
-<td>One row per gain of a sample plot. Other columns (<code>year_start</code>, <code>year_end</code>, <code>gain_area</code>…) are ignored here.</td>
-</tr></tbody></table><p>Activity data stay in <code>area</code> (<code>trans_area</code>, <code>trans_se</code>): <code>gain</code> only gives the land use before the gain. Partial loss applies to <strong>any</strong> linked row (DF and DG).</p>
-</div>
-<div class="section level3">
-<h3 id="method">Method<a class="anchor" aria-label="anchor" href="#method"></a></h3>
-<ol style="list-style-type: decimal"><li>
-<strong>Link</strong> each <code>area</code> row with a <code>plot_id</code> to the <code>gain</code> row with the same <code>plot_id</code> <strong>and</strong> <code>gain$lu_final == area$lu_initial</code> (compare IDs with <code>label2id()</code>). A plot can have several successive gains (open → moderate → dense), so plot ID alone is not unique. Exactly one match is required.</li>
-<li>
-<strong>Land use before the gain</strong> = <code>label2id(gain$lu_initial)</code> of the match. It must have carbon stocks.</li>
-<li>
-<strong>Share of the gain lost</strong>: <code>pl_ratio = min(years_growth, growth_period) / growth_period</code>.</li>
-<li>
-<strong>Emission factor</strong> (growth only, as decided by the maintainer): <code>EF = pl_ratio * (C_initial - C_before) * 44/12</code>, i.e. <code>years_growth</code> times the growth rate <code>(C_initial - C_before) / growth_period</code>. <code>lu_final</code> is not used.</li>
-<li>
-<strong>Uncertainty</strong>: <code>C_initial</code> and <code>C_before</code> are model inputs like any carbon stock, <code>pl_ratio</code> is a constant.
-<ul><li>Approach 1 (<code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code>, Excel export): <code>dC_se = pl_ratio * sqrt(C_i_se^2 + C_b_se^2)</code>.</li>
-<li>Delta method (<code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>, <code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code>): use <code>C_of(lu_before)</code> in the transition function, the jacobian handles shared stocks.</li>
-<li>Monte Carlo (<code><a href="reference/fct_combine_mcs_E.html">fct_combine_mcs_E()</a></code>): join the <strong>same simulated</strong> <code>c_stock</code> of the land use before the gain (<code>c_stock_b</code>), so correlations with other transitions using that land use are kept.</li>
-</ul></li>
-</ol></div>
-<div class="section level3">
-<h3 id="where-to-change-the-code">Where to change the code<a class="anchor" aria-label="anchor" href="#where-to-change-the-code"></a></h3>
+<h2 id="id_7-future-implementation-removals-and-partial-losses-in-the-other-outputs">7. Future implementation: removals and partial losses in the other outputs<a class="anchor" aria-label="anchor" href="#id_7-future-implementation-removals-and-partial-losses-in-the-other-outputs"></a></h2>
+<p>Removals and partial gains (section 3) are implemented in <code><a href="reference/fct_checkinput.html">fct_checkinput()</a></code>, <code><a href="reference/fct_gain_growth.html">fct_gain_growth()</a></code>, <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>, the Monte Carlo chain and the app. Still to do, following the same formulas:</p>
 <ul><li>
-<code><a href="reference/fct_checkinput.html">fct_checkinput()</a></code>:
-<ul><li>Read the optional <code>gain</code> tab (like <code>landuse</code>), add <code>gain</code> to <code>table_labels</code> and to the returned <code>data</code>.</li>
-<li>Column and type checks only for the optional columns that are present (<code>plot_id</code>: text or whole number, convert to text with <code><a href="https://rdrr.io/r/base/format.html" class="external-link">format()</a></code>, not <code><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer()</a></code>, which fails above 2^31).</li>
+<code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code>: add the partial-loss emissions (same transition function as <code>partial_E()</code> in <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>) and, later, removals as outputs. Until then the sensitivity tab shows emissions without partial losses.</li>
 <li>
-<code>trans_id</code> gets <code>*&lt;plot_id&gt;</code> on linked rows: the Kenya file has several rows with the same period and land uses that only differ by plot.</li>
-<li>Step 7 cross checks, each locating the first problem cell (missing / ambiguous link, land use before gain empty or without carbon, empty <code>years_growth</code>, <code>growth_period</code> &lt;= 0).</li>
-<li>Add <code>area$lu_before_id</code> and <code>area$pl_ratio</code> (NA when not a partial loss) so the calculation functions only read these two columns.</li>
-</ul></li>
-<li>
-<code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>, <code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code>, <code><a href="reference/fct_sensitivity2.html">fct_sensitivity2()</a></code>, <code><a href="reference/fct_combine_mcs_E.html">fct_combine_mcs_E()</a></code>: switch the stock difference on <code>!is.na(pl_ratio)</code>. Default the two columns to NA when absent so older checked objects still work.</li>
-<li>
-<code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code>: partial loss EFs depend on the row, not only on the land use pair. Key them <code>PL*&lt;lu_initial&gt;*&lt;lu_before&gt;*&lt;pl_ratio&gt;</code>, add columns <code>lu_before_id</code>, <code>C_b</code>, <code>C_b_se</code>, <code>years_growth</code> (link to the <code>area</code> cell) and <code>pl_ratio = MIN(years_growth, growth_period) / growth_period</code> (link to <code>setup</code>). <code>sims_lu()</code> must also look in <code>c_stock_b</code> for land uses only found before a gain.</li>
+<code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code> and <code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code>: partial-loss EFs depend on the row (<code>n_growth</code>), not only on the land use pair. Key them per partial row and link <code>n_growth</code> and <code>growth_period</code> to the input cells. They treat transitions as independent, so their SEs differ from <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code>.</li>
+<li>Legacy gains before the first year of the <code>time</code> table (e.g. plantations of the previous 10 years still growing) are not supported: <code>gain_period</code> and <code>partial_period</code> must be in <code>time</code>.</li>
+<li>Tests build a synthetic workbook from <code>mocaredd-templatev2-simple.xlsx</code> (<code>make_gain_xlsx()</code> in <code>tests/testthat/test-removals.R</code>). Never put country data in tests.</li>
 </ul></div>
-<div class="section level3">
-<h3 id="tests-and-pitfalls">Tests and pitfalls<a class="anchor" aria-label="anchor" href="#tests-and-pitfalls"></a></h3>
-<ul><li>Build a synthetic workbook from <code>mocaredd-templatev2-simple.xlsx</code> in a testthat helper (add the setup / area columns and a <code>gain</code> tab with <code>openxlsx2</code>). Never put country data in tests. Useful checks: a row going back to its land use before the gain has <code>E_partial = pl_ratio * E_full</code>; <code>years_growth &gt; growth_period</code> gives the full loss; MC means match Approach 1; the 4 <code>inst/extdata</code> workbooks give identical results before and after.</li>
-<li>Kenya workbook state when this was studied: the partial-loss rows had <code>trans_area = 0</code>, <code>area$years_growth</code> matched gain <code>year_end - year_start</code> for only 2 of 19 rows, <code>DF_in_AF</code> was typed as text, and the <code>setup</code> tab had trailing empty rows (readxl reads them as NA rows and the “exactly one row” check fails; openxlsx2 reads them as blank text in <code><a href="reference/fct_make_XL.html">fct_make_XL()</a></code>’s <code>xl_map_table()</code>).</li>
-<li>
-<code><a href="reference/fct_arithmetic_mean3.html">fct_arithmetic_mean3()</a></code> / the Excel export treat transitions as independent, so their SEs differ from <code><a href="reference/fct_arithmetic_mean2.html">fct_arithmetic_mean2()</a></code> (this predates partial loss).</li>
-</ul></div>
-</div>
 </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

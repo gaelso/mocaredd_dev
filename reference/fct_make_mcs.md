@@ -11,7 +11,8 @@ fct_make_mcs(
   .mean = NA,
   .se = NA,
   .params = NULL,
-  .trunc = FALSE
+  .trunc = FALSE,
+  .digits = 3
 )
 ```
 
@@ -42,6 +43,11 @@ fct_make_mcs(
 
   TRUE or FALSE, should simulations be truncated to allow only values
   above 0 where negative values are impossible
+
+- .digits:
+
+  Number of decimals of the simulated values (`setup$digits` of the
+  template), default 3.
 
 ## Value
 

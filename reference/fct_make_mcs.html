@@ -48,7 +48,8 @@
 <span>  .mean <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  .se <span class="op">=</span> <span class="cn">NA</span>,</span>
 <span>  .params <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  .trunc <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  .trunc <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  .digits <span class="op">=</span> <span class="fl">3</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -79,6 +80,11 @@
 <dt id="arg--trunc">.trunc<a class="anchor" aria-label="anchor" href="#arg--trunc"></a></dt>
 <dd><p>TRUE or FALSE, should simulations be truncated to allow only values
 above 0 where negative values are impossible</p></dd>
+
+
+<dt id="arg--digits">.digits<a class="anchor" aria-label="anchor" href="#arg--digits"></a></dt>
+<dd><p>Number of decimals of the simulated values (<code>setup$digits</code>
+of the template), default 3.</p></dd>
 
 </dl></div>
     <div class="section level2">

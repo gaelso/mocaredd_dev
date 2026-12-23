@@ -95,7 +95,7 @@ fct_histogram <- function(.data, .res, .id, .value, .value_type, ...){
         caption = "Red: median \nBlue: confidence interval \nDots: x=0",
         subtitle = subt
       ) +
-      scale_x_continuous(labels = scales::comma, breaks = brk, guide = guide_axis(n.dodge = 2)) +
+      scale_x_continuous(labels = scales::comma, breaks = brk, guide = guide_axis(n.dodge = 3)) +
       coord_cartesian(xlim = plot_range) +
       theme_classic(base_size = 20) +
       theme(

@@ -356,8 +356,15 @@ Rscript -e 'pkgload::load_all(".", quiet = TRUE); r <- fct_checkinput(.path = "i
 - Workbooks in `tests/workbooks/` and some in `data-raw/` hold **real country data**.
   Read them only for the task at hand. Never copy their content into code, tests,
   commits, issues or external services.
-- `fct_make_mcs()` supports `normal` (optionally truncated at 0 with `trunc_pdf`) and
-  `beta`. Other PDFs aren't implemented yet.
+- `fct_make_mcs()` supports `normal` (optionally truncated at 0 with `trunc_pdf`),
+  `lognormal`, `gamma` and `beta`. The last three use the two parameters `*_pdf_a`
+  and `*_pdf_b` when both are given (lognormal: meanlog, sdlog; gamma: shape,
+  scale; beta: shape1, shape2, as in Excel's `LOGNORM.INV`, `GAMMA.INV`,
+  `BETA.INV`). Otherwise the parameters are calculated from the value and its
+  SE, so the simulations keep this mean and SE (Approach 1 always uses the value
+  and SE). `fct_checkinput()` (category step) rejects a row that cannot be built
+  from its value: lognormal and gamma need a value above 0, beta a value between
+  0 and 1 with se^2 < value * (1 - value). Rows with se = 0 are constants.
 
 ---
 

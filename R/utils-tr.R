@@ -158,6 +158,7 @@
     sens_dl_ad = "Activity data sources", ## Not pasted twice in assets/translations.json
     sens_card_trans = "Land use transition details",
     sens_trans_init = "Run simulations to see the details per land use transition.",
+    sens_card_trans_hist = "Simulated emissions of a land use transition (tCO2e/yr)",
     sens_error = "Sensitivity analysis failed:",
 
     ## About UI

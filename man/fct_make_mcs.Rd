@@ -17,16 +17,19 @@ fct_make_mcs(
 \arguments{
 \item{.n_iter}{Number of iterations of the Monte Carlo simulations}
 
-\item{.pdf}{Probability Distribution Function name, supported distributions so far: "normal", "beta".}
+\item{.pdf}{Probability Distribution Function name: "normal", "lognormal",
+"gamma" or "beta" (not case sensitive).}
 
-\item{.mean}{Mean value if PDF parameters are mean and sd}
+\item{.mean}{Mean value (the estimate)}
 
-\item{.se}{Standard deviation of the mean value if PDF parameters are mean and sd}
+\item{.se}{Standard error of the mean value}
 
-\item{.params}{Vector pf parameters for other PDFs (NOT IMPLEMENTED YET)}
+\item{.params}{Vector of parameters of the lognormal, gamma or beta
+distributions (see Details), instead of \code{.mean} and
+\code{.se}. Only the first two are used.}
 
 \item{.trunc}{TRUE or FALSE, should simulations be truncated to allow only values
-above 0 where negative values are impossible}
+above 0 where negative values are impossible (normal only)}
 
 \item{.digits}{Number of decimals of the simulated values (\code{setup$digits}
 of the template), default 3.}
@@ -35,10 +38,49 @@ of the template), default 3.}
 a vector of N simulation with N, the number of iterations (.n_iter)
 }
 \description{
-TBD
+Draw simulated values of one input (an area, a carbon element or
+a ratio) from its probability distribution function (PDF).
+}
+\details{
+Supported distributions and their inputs:
+\describe{
+\item{\code{"normal"}}{\code{.mean} and \code{.se}. Values below 0 are
+possible, unless \code{.trunc = TRUE} (they are then set to 0, which
+raises the mean).}
+\item{\code{"lognormal"}}{For values above 0. From \code{.mean} and
+\code{.se}: \eqn{sdlog = \sqrt{\ln(1 + (se / mean)^2)}} and
+\eqn{meanlog = \ln(mean) - sdlog^2 / 2}. Or \code{.params = c(meanlog,
+    sdlog)}, the mean and standard deviation of the logarithm of the values.}
+\item{\code{"gamma"}}{For values above 0. From \code{.mean} and \code{.se}:
+\eqn{shape = (mean / se)^2} and \eqn{scale = se^2 / mean}. Or
+\code{.params = c(shape, scale)}.}
+\item{\code{"beta"}}{For values between 0 and 1. From \code{.mean} and
+\code{.se}, with \eqn{se^2 < mean (1 - mean)}:
+\eqn{\nu = mean (1 - mean) / se^2 - 1}, \eqn{shape1 = mean \times \nu} and
+\eqn{shape2 = (1 - mean) \times \nu}. Or \code{.params = c(shape1, shape2)}.}
+}
+For lognormal, gamma and beta, the two parameters of \code{.params} are used
+when both are given, otherwise they are calculated from \code{.mean} and
+\code{.se} so that the simulations keep this mean and this standard error.
+With \code{.se = 0}, all the simulations are equal to \code{.mean}.
+
+The parameters are those of the spreadsheet functions
+\code{LOGNORM.INV(RAND(), meanlog, sdlog)},
+\code{GAMMA.INV(RAND(), shape, scale)} and
+\code{BETA.INV(RAND(), shape1, shape2)}.
 }
 \examples{
 tt <- fct_make_mcs(.pdf = "normal", .mean = 0, .se = 1)
 hist(tt)
+
+## Same mean and standard error, values above 0 only
+tt <- fct_make_mcs(.pdf = "lognormal", .mean = 100, .se = 80)
+c(mean(tt), sd(tt), min(tt))
+tt <- fct_make_mcs(.pdf = "gamma", .mean = 100, .se = 80)
+c(mean(tt), sd(tt), min(tt))
+
+## A ratio between 0 and 1
+tt <- fct_make_mcs(.pdf = "beta", .mean = 0.47, .se = 0.02)
+c(mean(tt), sd(tt))
 
 }

@@ -1189,6 +1189,101 @@ mod_tool_server2 <- function(id, rv, i18n, .tr) {
       rv$mcs$fp_trans
     })
 
+    ## 5.6 Simulations of one land use transition ==============================
+    ## Selectors in cascade: time period, then the initial land uses of the
+    ## period, then the final land uses of the period and initial land use.
+    ## They are emptied when the simulations are reset.
+    sens_trans_ids <- reactive({
+      if (is.null(rv$mcs$sim_trans)) return(NULL)
+      rv$mcs$sim_trans |>
+        dplyr::distinct(.data$time_period, .data$lu_initial_id, .data$lu_final_id) |>
+        dplyr::mutate(time_period = as.character(.data$time_period))
+    })
+
+    observe({
+      ids <- sens_trans_ids()
+      shinyjs::toggle("sens_trans_hist_init", condition = is.null(ids))
+      choices <- if (is.null(ids)) character(0) else unique(ids$time_period)
+      current <- isolate(input$sens_trans_period)
+      updateSelectInput(
+        session, "sens_trans_period", choices = choices,
+        selected = if (isTRUE(current %in% choices)) current
+      )
+    })
+
+    observe({
+      ids <- sens_trans_ids()
+      choices <- if (is.null(ids) || !isTruthy(input$sens_trans_period)) {
+        character(0)
+      } else {
+        ids |>
+          dplyr::filter(.data$time_period == input$sens_trans_period) |>
+          dplyr::pull("lu_initial_id") |>
+          unique()
+      }
+      current <- isolate(input$sens_trans_lu_i)
+      updateSelectInput(
+        session, "sens_trans_lu_i", choices = choices,
+        selected = if (isTRUE(current %in% choices)) current
+      )
+    })
+
+    observe({
+      ids <- sens_trans_ids()
+      choices <- if (is.null(ids) || !isTruthy(input$sens_trans_period) || !isTruthy(input$sens_trans_lu_i)) {
+        character(0)
+      } else {
+        ids |>
+          dplyr::filter(
+            .data$time_period == input$sens_trans_period,
+            .data$lu_initial_id == input$sens_trans_lu_i
+          ) |>
+          dplyr::pull("lu_final_id") |>
+          unique()
+      }
+      current <- isolate(input$sens_trans_lu_f)
+      updateSelectInput(
+        session, "sens_trans_lu_f", choices = choices,
+        selected = if (isTRUE(current %in% choices)) current
+      )
+    })
+
+    ## Histogram of the transition selected. Rows with the same time period
+    ## and land uses (e.g. a loss and losses of partial gains) are summed per
+    ## simulation, so the figure is the emissions of the whole transition.
+    output$sens_trans_hist <- renderPlot({
+      req(rv$mcs$sim_trans, input$sens_trans_period, input$sens_trans_lu_i, input$sens_trans_lu_f)
+
+      sims <- rv$mcs$sim_trans |>
+        dplyr::filter(
+          as.character(.data$time_period) == input$sens_trans_period,
+          .data$lu_initial_id == input$sens_trans_lu_i,
+          .data$lu_final_id == input$sens_trans_lu_f
+        ) |>
+        dplyr::summarise(E_year = sum(.data$E_year), .by = "sim_no") |>
+        dplyr::mutate(
+          trans_id = paste(input$sens_trans_period, input$sens_trans_lu_i, input$sens_trans_lu_f, sep = "*")
+        )
+      req(nrow(sims) > 0)
+
+      res <- fct_calc_res(
+        .data     = sims,
+        .id       = .data$trans_id,
+        .sim      = .data$E_year,
+        .ci_alpha = rv$inputs$setup$ci_alpha
+      )
+
+      ## The selectors and the card title name the transition and the unit
+      fct_histogram(
+        .data       = sims,
+        .res        = res,
+        .id         = trans_id,
+        .value      = !!rlang::quo(E_year),
+        .value_type = "E"
+      )[[1]] +
+        ggplot2::labs(subtitle = NULL)
+    })
+
   }) ## END moduleServer
 
 }

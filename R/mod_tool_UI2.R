@@ -494,11 +494,30 @@ mod_tool_UI2 <- function(id, i18n, .tr){
     gt::gt_output(ns("sens_trans_fp"))
   )
 
+  ## ++ Simulations of one transition: time period, initial and final land use --
+  card_sens_trans_hist <- card(
+    full_screen = TRUE,
+    card_header(i18n$t(.tr$sens_card_trans_hist)),
+    div(
+      id    = ns("sens_trans_hist_init"),
+      i18n$t(.tr$sens_trans_init),
+      class = "text-warning",
+      style = "font-style: italic;"
+    ),
+    layout_column_wrap(
+      width = "180px", fill = FALSE,
+      selectInput(inputId = ns("sens_trans_period"), label = i18n$t(.tr$res_select_time), choices = NULL),
+      selectInput(inputId = ns("sens_trans_lu_i"), label = i18n$t(.tr$check_lum_initial), choices = NULL),
+      selectInput(inputId = ns("sens_trans_lu_f"), label = i18n$t(.tr$check_lum_final), choices = NULL)
+    ),
+    plotOutput(ns("sens_trans_hist"))
+  )
+
   div_sens_cards <- shinyjs::hidden(div(
     id = ns("sens_cards"),
     card_sens_dl,
     layout_columns(col_widths = c(5, 7), card_sens_var, card_sens_tornado),
-    card_sens_trans
+    layout_columns(col_widths = c(8, 4), card_sens_trans, card_sens_trans_hist)
   ))
 
 

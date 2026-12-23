@@ -152,7 +152,7 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
       c_pool = c("AGB", "BGB", "DW", "LI", "SOC", "ALL"),
       r_acti = c("DF", "DG", "EN", "EN_AF", "EN_RE"),
       p_type = c("REF", "REF[0-9]", "MON", "MON[0-9]"),
-      pdf    = c("normal", "beta"),
+      pdf    = c("normal", "lognormal", "gamma", "beta"),
       c_var  = c("CF", "RS", "DG_ratio")
     ),
     cols = list(
@@ -716,6 +716,25 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
   cats    <- checklist$cats
   allowed <- function(x) paste0("allowed: ", paste(x, collapse = ", "))
 
+  ## PDF not supported, or which cannot be built from the value and its
+  ## standard error (see fct_make_mcs()): lognormal and gamma need a value
+  ## above 0, beta a value between 0 and 1 with se^2 below value * (1 - value).
+  ## Rows with the two parameters (pdf_a, pdf_b) or with se = 0 always pass.
+  bad_pdf <- function(.pdf, .value, .se, .a, .b) {
+    pdf        <- stringr::str_to_lower(.pdf)
+    from_value <- (is.na(.a) | is.na(.b)) & !dplyr::coalesce(.se == 0, FALSE)
+    ok_above_0 <- dplyr::coalesce(.value > 0, FALSE)
+    ok_beta    <- dplyr::coalesce(.value > 0 & .value < 1 & .se^2 < .value * (1 - .value), FALSE)
+    !pdf %in% cats$pdf |
+      (from_value & pdf %in% c("lognormal", "gamma") & !ok_above_0) |
+      (from_value & pdf == "beta" & !ok_beta)
+  }
+  note_pdf <- paste0(
+    allowed(cats$pdf),
+    ". Without pdf_a and pdf_b: lognormal and gamma need a value above 0,",
+    " beta a value between 0 and 1 with se^2 below value * (1 - value)"
+  )
+
   ## dg_pool can be a comma-separated string e.g. "AGB, BGB"
   bad_dg_pool <- !purrr::map_lgl(
     stringr::str_split(setup$dg_pool, pattern = ","),
@@ -744,33 +763,35 @@ fct_checkinput <- function(.path, .pb_session = NULL, .pb_id = NULL, .pb_max = 1
     area = first_cell(
       area,
       list(
-        trans_pdf     = !stringr::str_to_lower(area$trans_pdf) %in% cats$pdf,
+        trans_pdf     = bad_pdf(area$trans_pdf, area$trans_area, area$trans_se, area$trans_pdf_a, area$trans_pdf_b),
         redd_activity = !area$redd_activity %in% cats$r_acti
       ),
-      .notes = c(trans_pdf = allowed(cats$pdf), redd_activity = allowed(cats$r_acti))
+      .notes = c(trans_pdf = note_pdf, redd_activity = allowed(cats$r_acti))
     ),
     carbon = first_cell(
       carbon,
       c(
         list(c_element = !carbon$c_element %in% c(cats$c_pool, cats$c_var)),
         if (!v1) list(c_unit = bad_c_unit),
-        list(c_pdf = !stringr::str_to_lower(carbon$c_pdf) %in% cats$pdf)
+        list(c_pdf = bad_pdf(carbon$c_pdf, carbon$c_value, carbon$c_se, carbon$c_pdf_a, carbon$c_pdf_b))
       ),
       .notes = c(
         c_element = allowed(c(cats$c_pool, cats$c_var)),
         c_unit    = paste0(allowed(cats$c_unit), " (DM or C for carbon pools)"),
-        c_pdf     = allowed(cats$pdf)
+        c_pdf     = note_pdf
       )
     ),
     gain = if (has_gain) first_cell(
       gain,
-      list(trans_pdf = !stringr::str_to_lower(gain$trans_pdf) %in% cats$pdf),
-      .notes = c(trans_pdf = allowed(cats$pdf))
+      list(trans_pdf = bad_pdf(gain$trans_pdf, gain$trans_area, gain$trans_se, gain$trans_pdf_a, gain$trans_pdf_b)),
+      .notes = c(trans_pdf = note_pdf)
     ),
     partial = if (has_partial) first_cell(
       partial,
-      list(partial_pdf = !stringr::str_to_lower(partial$partial_pdf) %in% cats$pdf),
-      .notes = c(partial_pdf = allowed(cats$pdf))
+      list(partial_pdf = bad_pdf(
+        partial$partial_pdf, partial$partial_area, partial$partial_se, partial$partial_pdf_a, partial$partial_pdf_b
+      )),
+      .notes = c(partial_pdf = note_pdf)
     )
   )
 

@@ -532,6 +532,11 @@
       "sp": "Ejecute las simulaciones para ver los detalles por transición de uso de la tierra."
     },
     {
+      "en": "Simulated emissions of a land use transition (tCO2e/yr)",
+      "fr": "Émissions simulées d'une transition d'utilisation des terres (tCO2e/an)",
+      "sp": "Emisiones simuladas de una transición de uso de la tierra (tCO2e/año)"
+    },
+    {
       "en": "Sensitivity analysis failed:",
       "fr": "L'analyse de sensibilité a échoué :",
       "sp": "El análisis de sensibilidad falló:"
